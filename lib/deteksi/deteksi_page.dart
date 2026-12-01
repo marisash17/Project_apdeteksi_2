@@ -137,7 +137,9 @@ class _CameraView extends StatelessWidget {
           ),
         ),
         // Boks deteksi
-        IgnorePointer(child: CustomPaint(painter: _BoxPainter(state.items))),
+        IgnorePointer(child: CustomPaint(
+            painter: _BoxPainter(state.items, state.previewAspect),
+          ),),
         // Bingkai sudut + garis pindai
         Positioned.fill(
           child: IgnorePointer(
@@ -440,8 +442,40 @@ class _FramePainter extends CustomPainter {
 }
 
 class _BoxPainter extends CustomPainter {
-  _BoxPainter(this.items);
+  _BoxPainter(this.items, this.aspect);
   final List<ApdItem> items;
+
+  /// Lebar/tinggi gambar kamera tegak. Preview memakai BoxFit.cover, jadi
+  /// sebagian gambar terpotong dan koordinat box harus disesuaikan.
+  final double? aspect;
+
+  Rect _toView(ApdBoundingBox b, Size size) {
+    final a = aspect;
+    if (a == null || a <= 0) {
+      return Rect.fromLTWH(
+        b.left * size.width,
+        b.top * size.height,
+        b.width * size.width,
+        b.height * size.height,
+      );
+    }
+    double iw, ih, dx = 0, dy = 0;
+    if (size.width / size.height > a) {
+      iw = size.width;
+      ih = size.width / a;
+      dy = (size.height - ih) / 2;
+    } else {
+      ih = size.height;
+      iw = size.height * a;
+      dx = (size.width - iw) / 2;
+    }
+    return Rect.fromLTWH(
+      dx + b.left * iw,
+      dy + b.top * ih,
+      b.width * iw,
+      b.height * ih,
+    );
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -450,12 +484,7 @@ class _BoxPainter extends CustomPainter {
       if (box == null) continue;
 
       final color = item.isDetected ? _kGreenIcon : _kRed;
-      final rect = Rect.fromLTWH(
-        box.left * size.width,
-        box.top * size.height,
-        box.width * size.width,
-        box.height * size.height,
-      );
+      final rect = _toView(box, size);
       final rrect = RRect.fromRectAndRadius(rect, const Radius.circular(6));
 
       // isian transparan + garis tepi
@@ -506,7 +535,8 @@ class _BoxPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _BoxPainter old) => old.items != items;
+  bool shouldRepaint(covariant _BoxPainter old) =>
+      old.items != items || old.aspect != aspect;
 }
 
 // ---------------------------------------------------------------- Panel

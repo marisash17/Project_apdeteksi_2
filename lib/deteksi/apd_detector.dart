@@ -2,6 +2,8 @@ import 'package:camera/camera.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'apd_item.dart';
+import 'mock_apd_detector.dart';
+import 'tflite_apd_detector.dart';
 
 /// Satu hasil deteksi dari model AI.
 /// [id] harus salah satu: apron, sepatu, kacamata, sarung_tangan, helm_las.
@@ -55,7 +57,10 @@ class StubApdDetector implements ApdDetector {
 }
 
 final apdDetectorProvider = Provider<ApdDetector>((ref) {
-  final detector = StubApdDetector(); // TODO: ganti dengan model sungguhan
+  // Ganti ke true untuk memakai detektor tiruan (kotak palsu, tanpa model).
+  const useMock = false;
+  final ApdDetector detector =
+      useMock ? MockApdDetector() : TfliteApdDetector();
   detector.load();
   ref.onDispose(detector.dispose);
   return detector;

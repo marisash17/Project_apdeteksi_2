@@ -5,11 +5,8 @@ import 'package:flutter/material.dart';
 
 /// Dipanggil untuk frame kamera yang sudah di-throttle.
 /// [rotation] = sensorOrientation kamera, [mirrored] = true untuk kamera depan.
-typedef CameraFrameCallback = void Function(
-  CameraImage image,
-  int rotation,
-  bool mirrored,
-);
+typedef CameraFrameCallback =
+    void Function(CameraImage image, int rotation, bool mirrored);
 
 /// Preview kamera full-area (cover) dengan tombol bolak-balik depan/belakang
 /// dan stream frame untuk deteksi real-time.
@@ -20,7 +17,7 @@ class LiveCameraView extends StatefulWidget {
     this.onStatusChanged,
     this.onFrame,
     this.placeholder,
-    this.frameInterval = const Duration(milliseconds: 300),
+    this.frameInterval = const Duration(milliseconds: 500),
   });
 
   final bool active;
@@ -96,8 +93,9 @@ class _LiveCameraViewState extends State<LiveCameraView>
         desc,
         ResolutionPreset.medium,
         enableAudio: false,
-        imageFormatGroup:
-            Platform.isAndroid ? ImageFormatGroup.yuv420 : ImageFormatGroup.bgra8888,
+        imageFormatGroup: Platform.isAndroid
+            ? ImageFormatGroup.yuv420
+            : ImageFormatGroup.bgra8888,
       );
       await controller.initialize();
 
@@ -182,8 +180,11 @@ class _LiveCameraViewState extends State<LiveCameraView>
                 onTap: _flip,
                 child: const Padding(
                   padding: EdgeInsets.all(10),
-                  child: Icon(Icons.flip_camera_android_rounded,
-                      color: Colors.white, size: 24),
+                  child: Icon(
+                    Icons.flip_camera_android_rounded,
+                    color: Colors.white,
+                    size: 24,
+                  ),
                 ),
               ),
             ),

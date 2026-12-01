@@ -6,7 +6,7 @@ import 'apd_detector.dart';
 import 'apd_item.dart';
 
 /// Skor minimum agar sebuah deteksi dianggap valid.
-const _kMinConfidence = 0.5;
+const _kMinConfidence = 0.3;
 
 /// Berapa frame berturut-turut item boleh "hilang" sebelum dianggap
 /// tidak terdeteksi (mencegah box berkedip).
@@ -25,11 +25,15 @@ class DeteksiState {
     required this.items,
     this.lokasi = 'Lingkungan Praktik',
     this.cameraActive = false,
+    this.previewAspect,
   });
 
   final List<ApdItem> items;
   final String lokasi;
   final bool cameraActive;
+
+  /// Lebar/tinggi gambar kamera yang sudah tegak (untuk memetakan bounding box).
+  final double? previewAspect;
 
   int get detectedCount => items.where((item) => item.isDetected).length;
 
@@ -50,11 +54,13 @@ class DeteksiState {
     List<ApdItem>? items,
     String? lokasi,
     bool? cameraActive,
+    double? previewAspect,
   }) {
     return DeteksiState(
       items: items ?? this.items,
       lokasi: lokasi ?? this.lokasi,
       cameraActive: cameraActive ?? this.cameraActive,
+      previewAspect: previewAspect ?? this.previewAspect,
     );
   }
 }
@@ -86,7 +92,11 @@ class DeteksiNotifier extends Notifier<DeteksiState> {
         rotation: rotation,
         mirrored: mirrored,
       );
-      _apply(results);
+      final upright = rotation % 180 == 90;
+      final aspect = upright
+          ? image.height / image.width
+          : image.width / image.height;
+      _apply(results, aspect);
     } catch (e, st) {
       debugPrint('Deteksi gagal: $e\n$st');
     } finally {
@@ -94,7 +104,7 @@ class DeteksiNotifier extends Notifier<DeteksiState> {
     }
   }
 
-  void _apply(List<ApdDetection> results) {
+  void _apply(List<ApdDetection> results, double aspect) {
     // Ambil deteksi dengan confidence tertinggi per jenis APD.
     final best = <String, ApdDetection>{};
     for (final d in results) {
@@ -121,7 +131,10 @@ class DeteksiNotifier extends Notifier<DeteksiState> {
       return ApdItem(id: item.id, name: item.name, isDetected: false);
     }).toList();
 
-    state = state.copyWith(items: List.unmodifiable(next));
+    state = state.copyWith(
+      items: List.unmodifiable(next),
+      previewAspect: aspect,
+    );
   }
 
   void _clear() {

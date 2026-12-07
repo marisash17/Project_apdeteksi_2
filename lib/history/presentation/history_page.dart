@@ -38,12 +38,12 @@ class HistoryPage extends ConsumerWidget {
 
     return SafeArea(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
+        padding: const EdgeInsets.fromLTRB(16, 22, 16, 24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 const Expanded(
                   child: Column(
@@ -53,59 +53,100 @@ class HistoryPage extends ConsumerWidget {
                         'Riwayat Deteksi',
                         style: TextStyle(
                           color: AppPalette.ink,
-                          fontSize: 24,
-                          fontWeight: FontWeight.w700,
+                          fontSize: 26,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.3,
                         ),
                       ),
-                      SizedBox(height: 2),
+                      SizedBox(height: 3),
                       Text(
                         'Semua pemeriksaan terbaru',
                         style: TextStyle(
-                            color: AppPalette.subtitle, fontSize: 12),
+                          color: AppPalette.subtitle,
+                          fontSize: 13,
+                        ),
                       ),
                     ],
                   ),
                 ),
-                InkWell(
-                  onTap: () => _pickDate(context, ref),
-                  customBorder: const CircleBorder(),
-                  child: Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: AppColors.divider),
+                // Tombol kalender: berwarna navy saat filter tanggal aktif.
+                Material(
+                  color: date != null ? AppColors.navy : Colors.white,
+                  shape: CircleBorder(
+                    side: BorderSide(
+                      color: date != null
+                          ? AppColors.navy
+                          : AppColors.divider,
                     ),
-                    child: const Icon(Icons.calendar_today_outlined,
-                        size: 20, color: AppPalette.ink),
+                  ),
+                  elevation: 0,
+                  shadowColor: Colors.black,
+                  child: InkWell(
+                    onTap: () => _pickDate(context, ref),
+                    customBorder: const CircleBorder(),
+                    child: SizedBox(
+                      width: 46,
+                      height: 46,
+                      child: Icon(
+                        Icons.calendar_today_outlined,
+                        size: 20,
+                        color: date != null ? Colors.white : AppPalette.ink,
+                      ),
+                    ),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                for (final f in HistoryFilter.values) ...[
-                  FilterChipItem(
-                    label: _filterLabels[f]!,
-                    selected: filter == f,
-                    onTap: () =>
-                        ref.read(historyFilterProvider.notifier).set(f),
-                  ),
-                  const SizedBox(width: 8),
+            const SizedBox(height: 18),
+            // Bisa digeser ke samping supaya tidak overflow di layar sempit.
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              clipBehavior: Clip.none,
+              child: Row(
+                children: [
+                  for (final f in HistoryFilter.values) ...[
+                    FilterChipItem(
+                      label: _filterLabels[f]!,
+                      selected: filter == f,
+                      onTap: () =>
+                          ref.read(historyFilterProvider.notifier).set(f),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
                 ],
-              ],
+              ),
             ),
             if (date != null) ...[
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
               Chip(
-                label: Text(DateFormatter.rangeText(date, date)),
+                avatar: const Icon(
+                  Icons.event_rounded,
+                  size: 18,
+                  color: AppColors.navy,
+                ),
+                label: Text(
+                  DateFormatter.rangeText(date, date),
+                  style: const TextStyle(
+                    color: AppColors.navy,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                backgroundColor: Colors.white,
+                side: const BorderSide(color: AppColors.divider),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                deleteIcon: const Icon(
+                  Icons.close_rounded,
+                  size: 18,
+                  color: AppColors.navy,
+                ),
                 onDeleted: () =>
                     ref.read(historyDateProvider.notifier).set(null),
               ),
             ],
-            const SizedBox(height: 16),
+            const SizedBox(height: 20),
             AsyncValueView<List<DetectionRecord>>(
               value: records,
               onRetry: () => ref.invalidate(historyRecordsProvider),
@@ -126,8 +167,28 @@ class _RecordList extends StatelessWidget {
   Widget build(BuildContext context) {
     if (items.isEmpty) {
       return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 32),
-        child: Center(child: Text('Tidak ada data')),
+        padding: EdgeInsets.symmetric(vertical: 48),
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.inbox_outlined,
+                size: 44,
+                color: AppColors.grey,
+              ),
+              SizedBox(height: 12),
+              Text(
+                'Tidak ada data',
+                style: TextStyle(
+                  color: AppColors.grey,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
+        ),
       );
     }
 
@@ -140,14 +201,37 @@ class _RecordList extends StatelessWidget {
     final children = <Widget>[];
     for (final entry in groups.entries) {
       children.add(Padding(
-        padding: EdgeInsets.only(top: children.isEmpty ? 0 : 14, bottom: 10),
-        child: Text(
-          DateFormatter.groupTitle(entry.key),
-          style: const TextStyle(
-            color: Color(0xFF3A3A3A),
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-          ),
+        padding: EdgeInsets.only(top: children.isEmpty ? 0 : 18, bottom: 10),
+        child: Row(
+          children: [
+            Container(
+              width: 4,
+              height: 16,
+              decoration: BoxDecoration(
+                color: AppColors.yellow,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                DateFormatter.groupTitle(entry.key),
+                style: const TextStyle(
+                  color: AppPalette.ink,
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            Text(
+              '${entry.value.length} data',
+              style: const TextStyle(
+                color: AppColors.grey,
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
         ),
       ));
       children.addAll(entry.value.map((r) => RecordCard(record: r)));

@@ -1,0 +1,102 @@
+{
+  "split": "test",
+  "jumlah_gambar": 86,
+  "label_status": [
+    "LENGKAP",
+    "PERINGATAN",
+    "BAHAYA"
+  ],
+  "confusion_matrix": [
+    [
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      1,
+      5
+    ],
+    [
+      0,
+      0,
+      80
+    ]
+  ],
+  "akurasi": 0.9418604651162791,
+  "macro_f1": 0.6277056277056277,
+  "metrik_status": [
+    {
+      "kelas": "LENGKAP",
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 0
+    },
+    {
+      "kelas": "PERINGATAN",
+      "precision": 1.0,
+      "recall": 0.16666666666666666,
+      "f1": 0.2857142857142857,
+      "support": 6
+    },
+    {
+      "kelas": "BAHAYA",
+      "precision": 0.9411764705882353,
+      "recall": 1.0,
+      "f1": 0.9696969696969697,
+      "support": 80
+    }
+  ],
+  "metrik_apd": [
+    {
+      "apd": "helmet",
+      "akurasi": 0.872093023255814,
+      "precision": 0.92,
+      "recall": 0.8679245283018868,
+      "f1": 0.8932038834951457
+    },
+    {
+      "apd": "glasses",
+      "akurasi": 0.9418604651162791,
+      "precision": 0.8571428571428571,
+      "recall": 0.8,
+      "f1": 0.8275862068965518
+    },
+    {
+      "apd": "gloves",
+      "akurasi": 0.8023255813953488,
+      "precision": 0.9259259259259259,
+      "recall": 0.7936507936507936,
+      "f1": 0.8547008547008547
+    },
+    {
+      "apd": "apron",
+      "akurasi": 0.9418604651162791,
+      "precision": 1.0,
+      "recall": 0.5833333333333334,
+      "f1": 0.7368421052631579
+    },
+    {
+      "apd": "shoes",
+      "akurasi": 0.8837209302325582,
+      "precision": 0.975609756097561,
+      "recall": 0.8163265306122449,
+      "f1": 0.888888888888889
+    }
+  ],
+  "penyebaran": {
+    "status": {
+      "LENGKAP": 0,
+      "PERINGATAN": 6,
+      "BAHAYA": 80
+    },
+    "apd": {
+      "helmet": 53,
+      "glasses": 15,
+      "gloves": 63,
+      "apron": 12,
+      "shoes": 49
+    }
+  }
+}

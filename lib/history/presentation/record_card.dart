@@ -33,7 +33,9 @@ class RecordCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  ok ? 'Lengkap' : 'Tidak Lengkap',
+                  record.status.isNotEmpty
+                      ? record.status
+                      : (ok ? 'Lengkap' : 'Tidak Lengkap'),
                   style: const TextStyle(
                     color: AppPalette.ink,
                     fontSize: 16,

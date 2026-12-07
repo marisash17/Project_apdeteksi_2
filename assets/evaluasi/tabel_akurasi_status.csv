@@ -1,0 +1,4 @@
+kelas,precision,recall,f1,support
+LENGKAP,0.0,0.0,0.0,0
+PERINGATAN,1.0,0.1667,0.2857,6
+BAHAYA,0.9412,1.0,0.9697,80

@@ -1,6 +1,5 @@
 import 'dart:isolate';
 import 'dart:math' as math;
-import 'dart:typed_data';
 
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
@@ -13,7 +12,7 @@ import 'apd_item.dart';
 const String kModelAsset = 'assets/models/best_float32.tflite';
 
 /// Ambang skor minimum di dalam detektor (provider punya ambang sendiri, 0.5).
-const double _kScoreThreshold = 0.25;
+const double _kScoreThreshold = 0.1;
 
 /// Matikan (false) kalau sudah selesai debugging.
 const bool _kDebug = true;
@@ -26,7 +25,7 @@ const bool _kFlatInput = true;
 /// Coba pakai GPU HP (jauh lebih cepat untuk model ini). Kalau gagal dimuat,
 /// otomatis kembali ke CPU. Saat GPU dipakai, model dijalankan di thread utama
 /// (delegate GPU tidak boleh pindah thread), tapi singkat karena GPU cepat.
-const bool _kUseGpu = true;
+const bool _kUseGpu = false;
 const double _kIouThreshold = 0.45;
 
 /// Urutan kelas HARUS sama dengan data.yaml saat training:

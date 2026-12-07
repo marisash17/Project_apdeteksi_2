@@ -4,6 +4,8 @@ class DetectionRecord {
   final bool isComplete;
   final String place;
   final String detail;
+  final String status; // LENGKAP / PERINGATAN / BAHAYA
+  final List<String> missing;
 
   const DetectionRecord({
     required this.id,
@@ -11,6 +13,8 @@ class DetectionRecord {
     required this.isComplete,
     required this.place,
     required this.detail,
+    this.status = '',
+    this.missing = const [],
   });
 }
 

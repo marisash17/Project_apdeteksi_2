@@ -1,10 +1,17 @@
+import 'package:audioplayers/audioplayers.dart';
+import 'package:camera/camera.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/settings/app_settings.dart';
 import '../core/theme/app_colors.dart';
+import '../history/data/history_local_data_source.dart';
+import '../history/presentation/history_providers.dart';
 import 'apd_item.dart';
 import 'deteksi_provider.dart';
+import 'frame_snapshot.dart';
 import 'hasil_deteksi_page.dart';
 import 'live_camera_view.dart';
 
@@ -18,7 +25,7 @@ const _kSubtle = Color(0xFF6B7280);
 const _kPillAuto = Color(0xFF1F6B2E);
 const _kPillOff = Color(0xFF7A2A2A);
 
-class DeteksiPage extends ConsumerWidget {
+class DeteksiPage extends ConsumerStatefulWidget {
   const DeteksiPage({
     super.key,
     this.onLihatHasil,
@@ -26,7 +33,8 @@ class DeteksiPage extends ConsumerWidget {
     this.isActive = true,
   });
 
-  /// Jika diisi, menggantikan perilaku bawaan (membuka halaman hasil).
+  /// Jika diisi, menggantikan perilaku bawaan (membuka halaman hasil)
+  /// saat auto-scan terkunci.
   final VoidCallback? onLihatHasil;
 
   /// Dipanggil saat tombol "Ke Riwayat" di halaman hasil ditekan
@@ -34,28 +42,167 @@ class DeteksiPage extends ConsumerWidget {
   final VoidCallback? onKeRiwayat;
   final bool isActive;
 
-  Future<void> _bukaHasil(
-    BuildContext context,
-    WidgetRef ref,
-    DeteksiState state,
-  ) async {
+  @override
+  ConsumerState<DeteksiPage> createState() => _DeteksiPageState();
+}
+
+class _DeteksiPageState extends ConsumerState<DeteksiPage> {
+  // ---- Pengaturan auto-scan ----
+
+  /// Berapa kali hasil yang sama berturut-turut sebelum dikunci.
+  /// Frame diproses tiap ±0,5 detik, jadi 3 kali ≈ 1,5 detik.
+  static const _stableNeeded = 3;
+
+  /// Minimal jumlah APD terdeteksi agar auto-scan jalan.
+  static const _minDetected = 1;
+
+  /// Jeda setelah kembali dari halaman hasil sebelum boleh scan lagi.
+  static const _cooldown = Duration(seconds: 3);
+
+  String _lastSignature = '';
+  int _stableCount = 0;
+  bool _busy = false;
+  DateTime _cooldownUntil = DateTime.fromMillisecondsSinceEpoch(0);
+
+  // Frame kamera terakhir, dipakai untuk foto hasil scan.
+  CameraImage? _lastImage;
+  int _lastRotation = 0;
+  bool _lastMirrored = false;
+
+  /// Progres penguncian 0.0 - 1.0 (untuk indikator di layar).
+  final ValueNotifier<double> _lockProgress = ValueNotifier<double>(0);
+
+  // Pemutar suara hasil (lengkap / tidak lengkap).
+  final AudioPlayer _player = AudioPlayer();
+
+  /// Memutar suara sesuai hasil. File ada di assets/audio/.
+    /// Memutar suara sesuai hasil. File ada di assets/audio/.
+  Future<void> _mainkanSuara(bool lengkap) async {
+    final pengaturan = ref.read(appSettingsProvider);
+
+    // Suara dimatikan dari halaman Pengaturan audio: jangan putar apa pun.
+    if (!pengaturan.suaraAktif) return;
+
+    final status = lengkap ? 'lengkap' : 'tidak_lengkap';
+    // Pilihan suara dari halaman Pengaturan (Beranda).
+    final suara = pengaturan.suara == SuaraPilihan.cowo ? 'cowo' : 'cewe';
+    try {
+      await _player.stop();
+      await _player.play(AssetSource('audio/voice_${status}_$suara.mp3'));
+    } catch (e) {
+      debugPrint('Gagal memutar suara: $e');
+    }
+  }
+
+  @override
+  void dispose() {
+    _player.dispose();
+    _lockProgress.dispose();
+    super.dispose();
+  }
+
+  void _resetStable() {
+    _lastSignature = '';
+    _stableCount = 0;
+    _lockProgress.value = 0;
+  }
+
+  /// Dipanggil setiap state deteksi berubah (tiap frame selesai diproses).
+  void _onStateChanged(DeteksiState state) {
+    if (!widget.isActive || _busy || !state.cameraActive) return;
+    if (DateTime.now().isBefore(_cooldownUntil)) return;
+
+    final ids = [
+      for (final i in state.items)
+        if (i.isDetected) i.id,
+    ]..sort();
+
+    if (ids.length < _minDetected) {
+      _resetStable();
+      return;
+    }
+
+    final signature = ids.join(',');
+    if (signature == _lastSignature) {
+      _stableCount++;
+    } else {
+      _lastSignature = signature;
+      _stableCount = 1;
+    }
+
+    _lockProgress.value = (_stableCount / _stableNeeded).clamp(0.0, 1.0);
+
+    if (_stableCount >= _stableNeeded) {
+      _autoScan(state);
+    }
+  }
+
+  Future<void> _autoScan(DeteksiState state) async {
+    _busy = true;
+    HapticFeedback.mediumImpact(); // getar kecil seperti scan QR
+    try {
+      if (widget.onLihatHasil != null) {
+        widget.onLihatHasil!();
+      } else {
+        await _bukaHasil(state);
+      }
+      // Setelah kembali dari halaman hasil, mulai bersih untuk scan berikutnya.
+      if (mounted) ref.read(deteksiProvider.notifier).reset();
+    } finally {
+      _busy = false;
+      _cooldownUntil = DateTime.now().add(_cooldown);
+      if (mounted) _resetStable();
+    }
+  }
+
+  Future<void> _bukaHasil(DeteksiState state) async {
+    final waktu = DateTime.now();
+    // Suara berbeda untuk APD lengkap dan tidak lengkap.
+    _mainkanSuara(state.isComplete);
+    // Hanya pemeriksaan dengan kamera aktif yang masuk riwayat.
+    if (state.cameraActive) {
+      await HistoryLocalDataSource().add(
+        {for (final i in state.items) if (i.isDetected) i.id},
+        state.lokasi,
+        waktu,
+      );
+      if (!mounted) return;
+      ref.invalidate(historyRecordsProvider);
+    }
+    // Ambil foto dari frame terakhir (lengkap dengan arah yang benar).
+    ApdSnapshot? snap;
+    final img = _lastImage;
+    if (img != null) {
+      snap = await captureSnapshot(
+        img,
+        rotation: _lastRotation,
+        mirrored: _lastMirrored,
+      );
+      if (!mounted) return;
+    }
     final ulang = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => HasilDeteksiPage(
           items: state.items,
-          waktu: DateTime.now(),
-          onKeRiwayat: onKeRiwayat,
+          waktu: waktu,
+          snapshot: snap,
+          onKeRiwayat: widget.onKeRiwayat,
         ),
       ),
     );
-    if (ulang == true && context.mounted) {
+    if (ulang == true && mounted) {
       ref.read(deteksiProvider.notifier).reset();
     }
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final state = ref.watch(deteksiProvider);
+
+    // Auto-scan: pantau hasil deteksi tiap frame.
+    ref.listen<DeteksiState>(deteksiProvider, (prev, next) {
+      _onStateChanged(next);
+    });
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
@@ -66,22 +213,29 @@ class DeteksiPage extends ConsumerWidget {
             Expanded(
               child: _CameraView(
                 state: state,
-                active: isActive,
+                active: widget.isActive,
+                lockProgress: _lockProgress,
                 onCameraStatus: (v) =>
                     ref.read(deteksiProvider.notifier).setCameraActive(v),
-                onFrame: (image, rotation, mirrored) => ref
-                    .read(deteksiProvider.notifier)
-                    .processFrame(
-                      image,
-                      rotation: rotation,
-                      mirrored: mirrored,
-                    ),
+                onFrame: (image, rotation, mirrored) {
+                  _lastImage = image;
+                  _lastRotation = rotation;
+                  _lastMirrored = mirrored;
+                  ref
+                      .read(deteksiProvider.notifier)
+                      .processFrame(
+                        image,
+                        rotation: rotation,
+                        mirrored: mirrored,
+                      );
+                },
               ),
             ),
             _StatusPanel(
               state: state,
-              onLihatHasil:
-                  onLihatHasil ?? () => _bukaHasil(context, ref, state),
+              onLihatHasil: () {
+                if (!_busy) _autoScan(state);
+              },
             ),
           ],
         ),
@@ -96,12 +250,14 @@ class _CameraView extends StatelessWidget {
   const _CameraView({
     required this.state,
     required this.active,
+    required this.lockProgress,
     this.onCameraStatus,
     this.onFrame,
   });
 
   final DeteksiState state;
   final bool active;
+  final ValueListenable<double> lockProgress;
   final ValueChanged<bool>? onCameraStatus;
   final CameraFrameCallback? onFrame;
 
@@ -123,13 +279,31 @@ class _CameraView extends StatelessWidget {
           top: 0,
           left: 0,
           right: 0,
-          height: topInset + 90,
+          height: topInset + 100,
           child: const IgnorePointer(
             child: DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
+                  colors: [Color(0xB3000000), Color(0x00000000)],
+                ),
+              ),
+            ),
+          ),
+        ),
+        // Bayangan lembut di bawah supaya chip petunjuk terbaca jelas
+        const Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          height: 110,
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.bottomCenter,
+                  end: Alignment.topCenter,
                   colors: [Color(0x99000000), Color(0x00000000)],
                 ),
               ),
@@ -137,9 +311,11 @@ class _CameraView extends StatelessWidget {
           ),
         ),
         // Boks deteksi
-        IgnorePointer(child: CustomPaint(
+        IgnorePointer(
+          child: CustomPaint(
             painter: _BoxPainter(state.items, state.previewAspect),
-          ),),
+          ),
+        ),
         // Bingkai sudut + garis pindai
         Positioned.fill(
           child: IgnorePointer(
@@ -165,6 +341,22 @@ class _CameraView extends StatelessWidget {
             ),
           ),
         ),
+        // Indikator penguncian otomatis (muncul saat hasil mulai stabil)
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 16,
+          child: IgnorePointer(
+            child: ValueListenableBuilder<double>(
+              valueListenable: lockProgress,
+              builder: (_, v, __) => AnimatedOpacity(
+                duration: const Duration(milliseconds: 200),
+                opacity: v > 0 ? 1 : 0,
+                child: Center(child: _LockChip(progress: v)),
+              ),
+            ),
+          ),
+        ),
         // Status kamera
         Positioned(
           top: topInset + 12,
@@ -182,11 +374,11 @@ class _HintChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.45),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+        color: Colors.black.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
       ),
       child: const Row(
         mainAxisSize: MainAxisSize.min,
@@ -194,15 +386,63 @@ class _HintChip extends StatelessWidget {
           Icon(
             Icons.center_focus_strong_rounded,
             color: Colors.white,
-            size: 15,
+            size: 16,
           ),
-          SizedBox(width: 6),
+          SizedBox(width: 7),
           Text(
             'Posisikan seluruh badan di dalam bingkai',
             style: TextStyle(
               color: Colors.white,
-              fontSize: 11,
+              fontSize: 12,
               fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Chip kecil yang menunjukkan hasil sedang dikunci otomatis.
+class _LockChip extends StatelessWidget {
+  const _LockChip({required this.progress});
+  final double progress;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.65),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: _kGreenIcon.withValues(alpha: 0.7)),
+        boxShadow: [
+          BoxShadow(
+            color: _kGreenIcon.withValues(alpha: 0.25),
+            blurRadius: 14,
+          ),
+        ],
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            width: 16,
+            height: 16,
+            child: CircularProgressIndicator(
+              value: progress,
+              strokeWidth: 2.4,
+              backgroundColor: Colors.white24,
+              valueColor: const AlwaysStoppedAnimation(_kGreenIcon),
+            ),
+          ),
+          const SizedBox(width: 9),
+          const Text(
+            'Tahan posisi, mengunci hasil...',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
             ),
           ),
         ],
@@ -219,16 +459,16 @@ class _StatusPill extends StatelessWidget {
   Widget build(BuildContext context) {
     return AnimatedContainer(
       duration: const Duration(milliseconds: 300),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
       decoration: BoxDecoration(
         color: (active ? _kPillAuto : _kPillOff).withValues(alpha: 0.92),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.25),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
+            color: Colors.black.withValues(alpha: 0.3),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
           ),
         ],
       ),
@@ -239,12 +479,12 @@ class _StatusPill extends StatelessWidget {
             color: active ? const Color(0xFF6EE787) : const Color(0xFFFF8A8A),
             pulsing: active,
           ),
-          const SizedBox(width: 7),
+          const SizedBox(width: 8),
           Text(
             active ? 'Kamera aktif' : 'Kamera nonaktif',
             style: const TextStyle(
               color: Colors.white,
-              fontSize: 11.5,
+              fontSize: 12,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -366,14 +606,14 @@ class _FramePainter extends CustomPainter {
       canvas.save();
       canvas.clipRect(Rect.fromLTWH(0, 0, w, h));
       final y = anim.value * h;
-      final glow = Rect.fromLTWH(8, y - 46, w - 16, 46);
+      final glow = Rect.fromLTWH(8, y - 56, w - 16, 56);
       canvas.drawRect(
         glow,
         Paint()
           ..shader = LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [color.withValues(alpha: 0), color.withValues(alpha: 0.28)],
+            colors: [color.withValues(alpha: 0), color.withValues(alpha: 0.3)],
           ).createShader(glow),
       );
       canvas.drawLine(
@@ -387,30 +627,30 @@ class _FramePainter extends CustomPainter {
       canvas.restore();
     }
 
-    // Sudut-sudut bingkai
+    // Sudut-sudut bingkai (bayangan tipis dulu supaya terbaca di latar terang)
+    final shadow = Paint()
+      ..color = Colors.black.withValues(alpha: 0.35)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 6
+      ..strokeCap = StrokeCap.round
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3);
     final p = Paint()
       ..color = color.withValues(alpha: 0.95)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 3.5
+      ..strokeWidth = 4
       ..strokeCap = StrokeCap.round;
 
-    canvas.drawPath(
+    final corners = [
       Path()
         ..moveTo(0, arm)
         ..lineTo(0, r)
         ..arcToPoint(const Offset(r, 0), radius: const Radius.circular(r))
         ..lineTo(arm, 0),
-      p,
-    );
-    canvas.drawPath(
       Path()
         ..moveTo(w - arm, 0)
         ..lineTo(w - r, 0)
         ..arcToPoint(Offset(w, r), radius: const Radius.circular(r))
         ..lineTo(w, arm),
-      p,
-    );
-    canvas.drawPath(
       Path()
         ..moveTo(0, h - arm)
         ..lineTo(0, h - r)
@@ -420,9 +660,6 @@ class _FramePainter extends CustomPainter {
           clockwise: false,
         )
         ..lineTo(arm, h),
-      p,
-    );
-    canvas.drawPath(
       Path()
         ..moveTo(w - arm, h)
         ..lineTo(w - r, h)
@@ -432,8 +669,14 @@ class _FramePainter extends CustomPainter {
           clockwise: false,
         )
         ..lineTo(w, h - arm),
-      p,
-    );
+    ];
+
+    for (final path in corners) {
+      canvas.drawPath(path, shadow);
+    }
+    for (final path in corners) {
+      canvas.drawPath(path, p);
+    }
   }
 
   @override
@@ -485,16 +728,16 @@ class _BoxPainter extends CustomPainter {
 
       final color = item.isDetected ? _kGreenIcon : _kRed;
       final rect = _toView(box, size);
-      final rrect = RRect.fromRectAndRadius(rect, const Radius.circular(6));
+      final rrect = RRect.fromRectAndRadius(rect, const Radius.circular(8));
 
       // isian transparan + garis tepi
-      canvas.drawRRect(rrect, Paint()..color = color.withValues(alpha: 0.12));
+      canvas.drawRRect(rrect, Paint()..color = color.withValues(alpha: 0.14));
       canvas.drawRRect(
         rrect,
         Paint()
           ..color = color
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 2,
+          ..strokeWidth = 2.5,
       );
 
       final label = item.isDetected
@@ -506,15 +749,15 @@ class _BoxPainter extends CustomPainter {
           text: label,
           style: const TextStyle(
             color: Colors.white,
-            fontSize: 10.5,
+            fontSize: 11,
             fontWeight: FontWeight.w700,
           ),
         ),
         textDirection: TextDirection.ltr,
       )..layout(maxWidth: size.width);
 
-      const padX = 7.0;
-      const padY = 3.0;
+      const padX = 8.0;
+      const padY = 3.5;
       final lw = painter.width + padX * 2;
       final lh = painter.height + padY * 2;
       var top = rect.top - lh - 3;
@@ -559,6 +802,7 @@ IconData _apdIcon(String id) {
 }
 
 /// Panel status yang bisa digeser: 1.0 = terbuka penuh, 0.0 = diringkas.
+/// Hasil dibuka otomatis oleh auto-scan; tombol di bawah sebagai cadangan.
 class _StatusPanel extends StatefulWidget {
   const _StatusPanel({required this.state, this.onLihatHasil});
 
@@ -631,15 +875,15 @@ class _StatusPanelState extends State<_StatusPanel>
       onVerticalDragEnd: _onDragEnd,
       child: Container(
         width: double.infinity,
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 30),
+        padding: const EdgeInsets.fromLTRB(18, 4, 18, 30),
         decoration: BoxDecoration(
           color: AppColors.cream,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.28),
-              blurRadius: 24,
-              offset: const Offset(0, -6),
+              color: Colors.black.withValues(alpha: 0.3),
+              blurRadius: 28,
+              offset: const Offset(0, -8),
             ),
           ],
         ),
@@ -660,20 +904,20 @@ class _StatusPanelState extends State<_StatusPanel>
                       horizontal: 60,
                     ),
                     child: Container(
-                      width: 38,
-                      height: 4,
+                      width: 44,
+                      height: 5,
                       decoration: BoxDecoration(
-                        color: AppColors.navy.withValues(alpha: 0.18),
+                        color: AppColors.navy.withValues(alpha: 0.2),
                         borderRadius: BorderRadius.circular(4),
                       ),
                     ),
                   ),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 8),
                 _AlertHeader(
                   isComplete: state.isComplete,
                   count: state.detectedCount,
-                  total: state.items.length,
+                  total: state.totalCount,
                   title: state.alertTitle,
                   message: state.alertMessage,
                 ),
@@ -685,7 +929,7 @@ class _StatusPanelState extends State<_StatusPanel>
                     child: Opacity(
                       opacity: 1 - t,
                       child: Padding(
-                        padding: const EdgeInsets.only(top: 14),
+                        padding: const EdgeInsets.only(top: 16),
                         child: _MiniStatusRow(items: state.items),
                       ),
                     ),
@@ -702,9 +946,9 @@ class _StatusPanelState extends State<_StatusPanel>
                         key: _contentKey,
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const SizedBox(height: 16),
+                          const SizedBox(height: 18),
                           ...rows,
-                          const SizedBox(height: 16),
+                          const SizedBox(height: 18),
                           _ResultButton(onPressed: widget.onLihatHasil),
                         ],
                       ),
@@ -904,20 +1148,23 @@ class _MiniStatusRow extends StatelessWidget {
         for (final item in items)
           AnimatedContainer(
             duration: const Duration(milliseconds: 250),
-            width: 40,
-            height: 40,
+            width: 44,
+            height: 44,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               color: item.isDetected ? _kGreenSoft : _kRedSoft,
               border: Border.all(
                 color: item.isDetected ? _kGreenIcon : _kRed,
-                width: 1.5,
+                width: 1.8,
               ),
             ),
-            child: _ApdGlyph(
-              id: item.id,
-              size: 22,
-              color: item.isDetected ? _kGreenDark : _kRed,
+            // Center: tanpa ini ikon gambar manual melar memenuhi lingkaran.
+            child: Center(
+              child: _ApdGlyph(
+                id: item.id,
+                size: 22,
+                color: item.isDetected ? _kGreenDark : _kRed,
+              ),
             ),
           ),
       ],
@@ -933,18 +1180,18 @@ class _ResultButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
             color: AppColors.yellow.withValues(alpha: 0.5),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
+            blurRadius: 18,
+            offset: const Offset(0, 7),
           ),
         ],
       ),
       child: SizedBox(
         width: double.infinity,
-        height: 48,
+        height: 54,
         child: ElevatedButton(
           onPressed: onPressed,
           style: ElevatedButton.styleFrom(
@@ -954,7 +1201,7 @@ class _ResultButton extends StatelessWidget {
             disabledForegroundColor: AppColors.navy,
             elevation: 0,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(16),
             ),
           ),
           child: Row(
@@ -962,19 +1209,23 @@ class _ResultButton extends StatelessWidget {
             children: [
               const Text(
                 'Lihat hasil deteksi',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.2,
+                ),
               ),
               const SizedBox(width: 10),
               Container(
-                width: 24,
-                height: 24,
+                width: 26,
+                height: 26,
                 decoration: const BoxDecoration(
                   shape: BoxShape.circle,
                   color: AppColors.navy,
                 ),
                 child: const Icon(
                   Icons.arrow_forward_rounded,
-                  size: 15,
+                  size: 16,
                   color: AppColors.yellow,
                 ),
               ),
@@ -1014,15 +1265,15 @@ class _AlertHeader extends StatelessWidget {
           duration: const Duration(milliseconds: 500),
           curve: Curves.easeOutCubic,
           builder: (_, v, __) => SizedBox(
-            width: 46,
-            height: 46,
+            width: 52,
+            height: 52,
             child: Stack(
               alignment: Alignment.center,
               children: [
                 SizedBox.expand(
                   child: CircularProgressIndicator(
                     value: v,
-                    strokeWidth: 4.5,
+                    strokeWidth: 5,
                     strokeCap: StrokeCap.round,
                     backgroundColor: AppColors.navy.withValues(alpha: 0.08),
                     valueColor: AlwaysStoppedAnimation(
@@ -1034,7 +1285,7 @@ class _AlertHeader extends StatelessWidget {
                   '$count/$total',
                   style: const TextStyle(
                     color: AppColors.navy,
-                    fontSize: 12,
+                    fontSize: 13,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
@@ -1042,7 +1293,7 @@ class _AlertHeader extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(width: 12),
+        const SizedBox(width: 14),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1061,9 +1312,9 @@ class _AlertHeader extends StatelessWidget {
                           ? Icons.verified_rounded
                           : Icons.error_outline_rounded,
                       color: accent,
-                      size: 17,
+                      size: 19,
                     ),
-                    const SizedBox(width: 5),
+                    const SizedBox(width: 6),
                     Flexible(
                       child: Text(
                         title,
@@ -1071,18 +1322,23 @@ class _AlertHeader extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           color: AppColors.navy,
-                          fontSize: 16,
+                          fontSize: 17,
                           fontWeight: FontWeight.w800,
+                          letterSpacing: -0.2,
                         ),
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 2),
+              const SizedBox(height: 3),
               Text(
                 message,
-                style: const TextStyle(color: _kSubtle, fontSize: 11),
+                style: const TextStyle(
+                  color: _kSubtle,
+                  fontSize: 12,
+                  height: 1.3,
+                ),
               ),
             ],
           ),
@@ -1105,19 +1361,19 @@ class _ApdCard extends StatelessWidget {
     return AnimatedContainer(
       duration: const Duration(milliseconds: 280),
       curve: Curves.easeOut,
-      height: 54,
-      padding: const EdgeInsets.symmetric(horizontal: 10),
+      height: 60,
+      padding: const EdgeInsets.symmetric(horizontal: 11),
       decoration: BoxDecoration(
         color: ok ? const Color(0xFFF1FAF3) : Colors.white,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: ok ? _kGreenIcon.withValues(alpha: 0.55) : _kCardBorder,
         ),
         boxShadow: [
           BoxShadow(
             color: (ok ? _kGreenIcon : Colors.black).withValues(alpha: 0.10),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
           ),
         ],
       ),
@@ -1129,8 +1385,8 @@ class _ApdCard extends StatelessWidget {
                 ScaleTransition(scale: anim, child: child),
             child: Container(
               key: ValueKey(ok),
-              width: 30,
-              height: 30,
+              width: 32,
+              height: 32,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: ok ? _kGreenSoft : _kRedSoft,
@@ -1139,11 +1395,11 @@ class _ApdCard extends StatelessWidget {
               child: Icon(
                 ok ? Icons.check : Icons.close,
                 color: color,
-                size: 17,
+                size: 18,
               ),
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 9),
           Expanded(
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -1155,18 +1411,18 @@ class _ApdCard extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: AppColors.navy,
-                    fontSize: 12.5,
+                    fontSize: 13,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
-                const SizedBox(height: 1),
+                const SizedBox(height: 2),
                 Text(
                   ok ? item.confidenceCompact : 'Belum terdeteksi',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: ok ? _kGreenDark : _kRed,
-                    fontSize: 10.5,
+                    fontSize: 11,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -1176,7 +1432,9 @@ class _ApdCard extends StatelessWidget {
           _ApdGlyph(
             id: item.id,
             size: 24,
-            color: AppColors.navy.withValues(alpha: 0.16),
+            color: ok
+                ? _kGreenIcon.withValues(alpha: 0.4)
+                : AppColors.navy.withValues(alpha: 0.22),
           ),
         ],
       ),

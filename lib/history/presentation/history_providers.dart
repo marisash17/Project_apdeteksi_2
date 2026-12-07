@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:apdeteksi/history/data/history_local_data_source.dart';
 import 'package:apdeteksi/history/data/history_data_source.dart';
 import 'package:apdeteksi/history/data/history_repository_impl.dart';
 import 'package:apdeteksi/history/domain/detection_record.dart';
@@ -9,7 +10,7 @@ import 'package:apdeteksi/history/domain/get_history_records.dart';
 
 // ---- Dependency injection ----
 final historyDataSourceProvider =
-    Provider<HistoryDataSource>((ref) => HistoryMockDataSource());
+    Provider<HistoryDataSource>((ref) => HistoryLocalDataSource());
 
 final historyRepositoryProvider = Provider<HistoryRepository>(
   (ref) => HistoryRepositoryImpl(ref.watch(historyDataSourceProvider)),

@@ -1,55 +1,74 @@
+import 'package:apdeteksi/history/data/history_data_source.dart';
 import 'package:apdeteksi/laporan/domain/report.dart';
 import 'package:apdeteksi/laporan/data/report_model.dart';
 
 abstract class ReportDataSource {
   Future<ReportModel> fetchReport(ReportRange range);
   Future<bool> exportReport(ExportType type, ReportRange range);
+  Future<Report> fetchReportBetween(DateTime start, DateTime end);
 }
 
-/// Data contoh. Ganti dengan implementasi asli.
-class ReportMockDataSource implements ReportDataSource {
+/// Laporan direkap dari riwayat.
+class ReportLocalDataSource implements ReportDataSource {
+  ReportLocalDataSource(this._history);
+  final HistoryDataSource _history;
+
   @override
   Future<ReportModel> fetchReport(ReportRange range) async {
-    await Future.delayed(const Duration(milliseconds: 300));
     final n = DateTime.now();
     final today = DateTime(n.year, n.month, n.day);
-    DateTime ago(int d) => today.subtract(Duration(days: d));
-
-    // (checked, complete) per hari, dari hari ini ke belakang.
-    final data = switch (range) {
-      ReportRange.daily => [(42, 36)],
-      ReportRange.week => [(42, 36), (40, 34), (45, 36), (38, 31)],
-      ReportRange.month => [
-          (42, 36), (40, 34), (45, 36), (38, 31), (41, 35),
-          (39, 30), (44, 37), (43, 36), (40, 33), (37, 30),
-        ],
-    };
     final span = switch (range) {
       ReportRange.daily => 0,
       ReportRange.week => 6,
       ReportRange.month => 29,
     };
+    return fetchReportBetween(
+      DateTime(today.year, today.month, today.day - span),
+      today,
+    );
+  }
 
-    final rows = [
-      for (int i = 0; i < data.length; i++)
-        {
-          'date': ago(i).toIso8601String(),
-          'checked': data[i].$1,
-          'complete': data[i].$2,
-        }
-    ];
-    final total = data.fold<int>(0, (s, e) => s + e.$1);
-    final complete = data.fold<int>(0, (s, e) => s + e.$2);
+  /// Rekap riwayat dari tanggal [from] sampai [to] (keduanya ikut dihitung).
+  /// Dipakai juga oleh filter tanggal bebas di halaman Laporan.
+  @override
+  Future<ReportModel> fetchReportBetween(DateTime from, DateTime to) async {
+    final start = DateTime(from.year, from.month, from.day);
+    final end = DateTime(to.year, to.month, to.day);
+    final endExclusive = DateTime(end.year, end.month, end.day + 1);
+
+    final data = (await _history.fetchRecords())
+        .where(
+          (r) =>
+              !r.detectedAt.isBefore(start) &&
+              r.detectedAt.isBefore(endExclusive),
+        )
+        .toList();
+
+    final perHari = <DateTime, List<bool>>{};
+    for (final r in data) {
+      final d = DateTime(r.detectedAt.year, r.detectedAt.month, r.detectedAt.day);
+      perHari.putIfAbsent(d, () => []).add(r.isComplete);
+    }
+    final hari = perHari.keys.toList()..sort((a, b) => b.compareTo(a));
 
     return ReportModel.fromMap({
-      'start': ago(span).toIso8601String(),
-      'end': today.toIso8601String(),
-      'total': total,
-      'complete': complete,
-      'rows': rows,
+      'start': start.toIso8601String(),
+      'end': end.toIso8601String(),
+      'total': data.length,
+      'complete': data.where((r) => r.isComplete).length,
+      'rows': [
+        for (final d in hari)
+          {
+            'date': d.toIso8601String(),
+            'checked': perHari[d]!.length,
+            'complete': perHari[d]!.where((c) => c).length,
+          },
+      ],
     });
   }
 
+  /// Ekspor ditangani oleh ReportExporter (lihat report_exporter.dart),
+  /// karena butuh data laporan yang sedang tampil.
   @override
   Future<bool> exportReport(ExportType type, ReportRange range) async => false;
 }

@@ -6,6 +6,9 @@ import 'package:apdeteksi/statistik/domain/statistics_summary.dart';
 
 const _danger = Color(0xFFB91C1C);
 
+/// Nilai pada ujung kanan bar (bar penuh = 100 temuan).
+const _skalaMaks = 100;
+
 class MissedPpeCard extends StatelessWidget {
   final StatisticsSummary data;
   final String periodText;
@@ -60,7 +63,8 @@ class MissedPpeCard extends StatelessWidget {
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(6),
                       child: LinearProgressIndicator(
-                        value: m.count / data.maxMissed,
+                        // Skala tetap 0..100, bukan relatif ke nilai terbesar.
+                        value: (m.count / _skalaMaks).clamp(0.0, 1.0),
                         minHeight: 8,
                         backgroundColor: const Color(0xFFEFEBE0),
                         valueColor: const AlwaysStoppedAnimation(_danger),

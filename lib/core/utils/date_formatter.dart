@@ -23,11 +23,11 @@ class DateFormatter {
   static String groupTitle(DateTime d, [DateTime? now]) {
     final today = now ?? DateTime.now();
     final yesterday = today.subtract(const Duration(days: 1));
-    final label = isSameDay(d, today)
+        final label = isSameDay(d, today)
         ? 'Hari ini'
         : isSameDay(d, yesterday)
             ? 'Kemarin'
-            : '${days[d.weekday - 1]}';
+            : days[d.weekday - 1];
     return '$label • ${d.day} ${monthsShort[d.month - 1]}';
   }
 

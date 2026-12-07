@@ -57,8 +57,10 @@ class StubApdDetector implements ApdDetector {
 }
 
 final apdDetectorProvider = Provider<ApdDetector>((ref) {
-  // Ganti ke true untuk memakai detektor tiruan (kotak palsu, tanpa model).
-  const useMock = false;
+  // Jalankan dengan: flutter run --dart-define=USE_MOCK=true
+  // untuk memakai detektor tiruan (kotak palsu, tanpa model).
+  // Tanpa flag itu, yang dipakai adalah detektor TFLite sungguhan.
+  const useMock = bool.fromEnvironment('USE_MOCK');
   final ApdDetector detector =
       useMock ? MockApdDetector() : TfliteApdDetector();
   detector.load();

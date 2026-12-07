@@ -1,0 +1,103 @@
+{
+  "split": "test sintetis",
+  "jumlah_gambar": 118,
+  "satuan": "kalimat",
+  "label_status": [
+    "LENGKAP",
+    "PERINGATAN",
+    "BAHAYA"
+  ],
+  "confusion_matrix": [
+    [
+      5,
+      0,
+      0
+    ],
+    [
+      0,
+      20,
+      0
+    ],
+    [
+      0,
+      0,
+      93
+    ]
+  ],
+  "akurasi": 1.0,
+  "macro_f1": 1.0,
+  "metrik_status": [
+    {
+      "kelas": "LENGKAP",
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 5
+    },
+    {
+      "kelas": "PERINGATAN",
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 20
+    },
+    {
+      "kelas": "BAHAYA",
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 93
+    }
+  ],
+  "metrik_apd": [
+    {
+      "apd": "helmet",
+      "akurasi": 1.0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    {
+      "apd": "glasses",
+      "akurasi": 1.0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    {
+      "apd": "gloves",
+      "akurasi": 1.0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    {
+      "apd": "apron",
+      "akurasi": 1.0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    {
+      "apd": "shoes",
+      "akurasi": 1.0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    }
+  ],
+  "penyebaran": {
+    "status": {
+      "LENGKAP": 5,
+      "PERINGATAN": 20,
+      "BAHAYA": 93
+    },
+    "apd": {
+      "helmet": 46,
+      "glasses": 46,
+      "gloves": 46,
+      "apron": 58,
+      "shoes": 41
+    }
+  }
+}

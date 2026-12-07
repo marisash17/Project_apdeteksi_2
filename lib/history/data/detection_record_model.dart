@@ -7,6 +7,8 @@ class DetectionRecordModel extends DetectionRecord {
     required super.isComplete,
     required super.place,
     required super.detail,
+    super.status,
+    super.missing,
   });
 
   factory DetectionRecordModel.fromMap(Map<String, dynamic> map) {
@@ -16,6 +18,8 @@ class DetectionRecordModel extends DetectionRecord {
       isComplete: map['is_complete'] as bool,
       place: map['place'] as String,
       detail: map['detail'] as String,
+      status: map['status'] as String? ?? '',
+      missing: (map['missing'] as List?)?.cast<String>() ?? const [],
     );
   }
 }

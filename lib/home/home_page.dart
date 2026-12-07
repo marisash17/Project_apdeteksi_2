@@ -1,7 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:apdeteksi/core/theme/app_colors.dart';
 import 'package:apdeteksi/core/theme/app_palette.dart';
+import 'package:apdeteksi/core/utils/date_formatter.dart';
+import 'package:apdeteksi/history/presentation/history_providers.dart';
+import 'package:apdeteksi/home/settings/settings_page.dart';
+import 'package:apdeteksi/shell/nav_provider.dart';
 
 class _Inspection {
   final bool complete;
@@ -10,7 +15,7 @@ class _Inspection {
   const _Inspection(this.complete, this.detail, this.time);
 }
 
-class HomePage extends StatelessWidget {
+class HomePage extends ConsumerWidget {
   const HomePage({super.key});
 
   static const _days = [
@@ -37,60 +42,104 @@ class HomePage extends StatelessWidget {
     'Desember',
   ];
 
-  // Data contoh, ganti dengan data asli dari hasil deteksi.
-  static const _total = 42;
-  static const _complete = 36;
-  static const _items = [
-    _Inspection(true, '4 dari 4 APD terdeteksi', '08:42'),
-    _Inspection(false, 'Sepatu tidak terdeteksi', '08:32'),
-    _Inspection(true, '4 dari 4 APD terdeteksi', '08:30'),
-    _Inspection(false, 'Sarung tangan tidak terdeteksi', '08:28'),
-  ];
-
   String _today() {
     final n = DateTime.now();
     return '${_days[n.weekday - 1]}, ${n.day} ${_months[n.month - 1]} ${n.year}';
   }
 
   @override
-  Widget build(BuildContext context) {
-    final incomplete = _total - _complete;
-    final percent = _complete / _total;
+  Widget build(BuildContext context, WidgetRef ref) {
+    final n = DateTime.now();
+    final hariIni = (ref.watch(historyRecordsProvider).value ?? const [])
+        .where((r) => DateFormatter.isSameDay(r.detectedAt, n))
+        .toList()
+      ..sort((a, b) => b.detectedAt.compareTo(a.detectedAt));
+    final total = hariIni.length;
+    final complete = hariIni.where((r) => r.isComplete).length;
+    final incomplete = total - complete;
+    final percent = total == 0 ? 0.0 : complete / total;
+    final items = [
+      for (final r in hariIni.take(4))
+        _Inspection(r.isComplete, r.detail, DateFormatter.time(r.detectedAt)),
+    ];
 
     return SafeArea(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 24, 20, 16),
+        padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // Tanggal + judul di kiri, ikon pengaturan di kanan (tengah vertikal)
             Padding(
               padding: const EdgeInsets.only(left: 2),
-              child: Text(
-                _today(),
-                style: const TextStyle(color: AppColors.navy, fontSize: 14),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.calendar_today_outlined,
+                              size: 14,
+                              color: AppColors.grey,
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              _today(),
+                              style: const TextStyle(
+                                color: AppColors.grey,
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        const Text(
+                          'Ringkasan Hari Ini',
+                          style: TextStyle(
+                            color: AppColors.navy,
+                            fontSize: 26,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.3,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  InkWell(
+                    onTap: () => openPengaturan(context),
+                    customBorder: const CircleBorder(),
+                    child: Container(
+                      width: 46,
+                      height: 46,
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: const Icon(
+                        Icons.settings_outlined,
+                        size: 23,
+                        color: AppColors.navy,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: 18),
-            const Padding(
-              padding: EdgeInsets.only(left: 2),
-              child: Text(
-                'Ringkasan Hari Ini',
-                style: TextStyle(
-                  color: AppColors.navy,
-                  fontSize: 22,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
+            _SummaryCard(percent: percent, total: total, complete: complete),
             const SizedBox(height: 14),
-            _SummaryCard(percent: percent, total: _total, complete: _complete),
-            const SizedBox(height: 12),
             Row(
               children: [
                 Expanded(
                   child: _StatCard(
                     label: 'APD lengkap',
-                    value: _complete,
+                    value: complete,
                     ok: true,
                   ),
                 ),
@@ -104,43 +153,103 @@ class HomePage extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 36),
-            Align(
-              alignment: Alignment.centerRight,
-              child: InkWell(
-                onTap: () {},
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'Lihat semua',
+            const SizedBox(height: 32),
+            // Judul daftar + tombol "Lihat semua"
+            Row(
+              children: [
+                const Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.only(left: 2),
+                    child: Text(
+                      'Pemeriksaan Terbaru',
                       style: TextStyle(
                         color: AppColors.navy,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
-                    SizedBox(width: 8),
-                    Icon(Icons.chevron_right, color: AppColors.navy, size: 22),
-                  ],
+                  ),
                 ),
-              ),
+                InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: () => ref.read(navIndexProvider.notifier).select(2),
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'Lihat semua',
+                          style: TextStyle(
+                            color: AppColors.navy,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        SizedBox(width: 4),
+                        Icon(
+                          Icons.chevron_right,
+                          color: AppColors.navy,
+                          size: 22,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             Container(
+              clipBehavior: Clip.antiAlias,
               decoration: BoxDecoration(
                 color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(18),
                 border: Border.all(color: AppColors.border),
+                boxShadow: [
+                  BoxShadow(
+                    color: AppColors.navy.withAlpha(14),
+                    blurRadius: 16,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
               ),
               child: Column(
                 children: [
-                  for (int i = 0; i < _items.length; i++) ...[
-                    _InspectionTile(item: _items[i]),
-                    if (i != _items.length - 1)
+                  if (items.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 32,
+                      ),
+                      child: Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.inbox_outlined,
+                              size: 36,
+                              color: AppColors.grey,
+                            ),
+                            SizedBox(height: 10),
+                            Text(
+                              'Belum ada pemeriksaan hari ini',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: AppColors.grey,
+                                fontSize: 14,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  for (int i = 0; i < items.length; i++) ...[
+                    _InspectionTile(item: items[i]),
+                    if (i != items.length - 1)
                       const Divider(
                         height: 1,
                         thickness: 1,
+                        indent: 70,
                         color: AppColors.divider,
                       ),
                   ],
@@ -169,25 +278,43 @@ class _SummaryCard extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: AppColors.navy,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.border),
+        borderRadius: BorderRadius.circular(22),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.navy.withAlpha(60),
+            blurRadius: 22,
+            offset: const Offset(0, 10),
+          ),
+        ],
       ),
       child: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Padding(
-                      padding: EdgeInsets.only(top: 10),
-                      child: Text(
-                        'Kelengkapan APD',
-                        style: TextStyle(color: Colors.white, fontSize: 14),
-                      ),
+                    const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.verified_user_outlined,
+                          size: 18,
+                          color: AppColors.yellow,
+                        ),
+                        SizedBox(width: 8),
+                        Text(
+                          'Kelengkapan APD',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
                     ),
                     Container(
                       padding: const EdgeInsets.symmetric(
@@ -202,25 +329,39 @@ class _SummaryCard extends StatelessWidget {
                         '$total pemeriksaan',
                         style: const TextStyle(
                           color: Colors.white,
-                          fontSize: 13,
+                          fontSize: 12.5,
                         ),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 6),
-                Padding(
-                  padding: const EdgeInsets.only(left: 4),
-                  child: Text(
-                    '${(percent * 100).round()} %',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 52,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
                 const SizedBox(height: 14),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    Text(
+                      '${(percent * 100).round()}',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 56,
+                        fontWeight: FontWeight.w800,
+                        height: 1.0,
+                        letterSpacing: -1,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    const Text(
+                      '%',
+                      style: TextStyle(
+                        color: AppColors.yellow,
+                        fontSize: 26,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(8),
                   child: LinearProgressIndicator(
@@ -233,14 +374,14 @@ class _SummaryCard extends StatelessWidget {
               ],
             ),
           ),
-          const Divider(height: 1, thickness: 1, color: Colors.white),
+          Divider(height: 1, thickness: 1, color: Colors.white.withAlpha(40)),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
             child: Align(
               alignment: Alignment.centerLeft,
               child: Text(
-                '$complete dari $total orang masuk dengan APD lengkap',
-                style: const TextStyle(color: Colors.white, fontSize: 14),
+                '$complete dari $total pemeriksaan dengan APD lengkap',
+                style: const TextStyle(color: Colors.white70, fontSize: 13.5),
               ),
             ),
           ),
@@ -274,16 +415,32 @@ class _StatCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tone = ok ? AppPalette.ok : AppPalette.bad;
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 14, 10, 14),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: AppColors.border),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.navy.withAlpha(12),
+            blurRadius: 14,
+            offset: const Offset(0, 5),
+          ),
+        ],
       ),
       child: Row(
         children: [
-          _StatusIcon(ok: ok, size: 32),
+          Container(
+            width: 46,
+            height: 46,
+            decoration: BoxDecoration(
+              color: tone.withAlpha(28),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Center(child: _StatusIcon(ok: ok, size: 28)),
+          ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -298,8 +455,8 @@ class _StatCard extends StatelessWidget {
                     maxLines: 1,
                     style: const TextStyle(
                       color: AppPalette.ink,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
@@ -327,12 +484,21 @@ class _InspectionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tone = item.complete ? AppPalette.ok : AppPalette.bad;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Row(
         children: [
-          _StatusIcon(ok: item.complete),
-          const SizedBox(width: 12),
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: tone.withAlpha(28),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Center(child: _StatusIcon(ok: item.complete, size: 24)),
+          ),
+          const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -353,9 +519,14 @@ class _InspectionTile extends StatelessWidget {
               ],
             ),
           ),
+          const SizedBox(width: 8),
           Text(
             item.time,
-            style: const TextStyle(color: AppColors.navy, fontSize: 13),
+            style: const TextStyle(
+              color: AppColors.grey,
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+            ),
           ),
         ],
       ),

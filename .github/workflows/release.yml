@@ -45,4 +45,8 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           files: APDeteksi-${{ github.ref_name }}.apk
-          generate_release_notes: true
+          generate_release_notes: false
+          name: APDeteksi ${{ github.ref_name }}
+          body: |
+            Rilis ${{ github.ref_name }}
+            Unduh file APK di bagian Assets di bawah.

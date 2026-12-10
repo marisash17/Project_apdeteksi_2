@@ -8,4 +8,7 @@ class HistoryRepositoryImpl implements HistoryRepository {
 
   @override
   Future<List<DetectionRecord>> getRecords() => _dataSource.fetchRecords();
+
+  @override
+  Future<void> deleteRecord(String id) => _dataSource.deleteRecord(id);
 }

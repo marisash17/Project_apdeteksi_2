@@ -22,6 +22,16 @@ class HistoryLocalDataSource implements HistoryDataSource {
         .toList();
   }
 
+  @override
+  Future<void> deleteRecord(String id) async {
+    final prefs = await SharedPreferences.getInstance();
+    final list = prefs.getStringList(_key) ?? <String>[];
+    list.removeWhere(
+      (s) => (jsonDecode(s) as Map<String, dynamic>)['id'] == id,
+    );
+    await prefs.setStringList(_key, list);
+  }
+
   /// Simpan satu pemeriksaan. [terdeteksi] = id APD yang terdeteksi.
   Future<void> add(Set<String> terdeteksi, String tempat, DateTime waktu) async {
     final fakta = {...terdeteksi};

@@ -1,16 +1,16 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:apdeteksi/history/data/history_local_data_source.dart';
 import 'package:apdeteksi/history/data/history_data_source.dart';
 import 'package:apdeteksi/history/data/history_repository_impl.dart';
 import 'package:apdeteksi/history/domain/detection_record.dart';
 import 'package:apdeteksi/history/domain/history_repository.dart';
 import 'package:apdeteksi/history/domain/filter_history_records.dart';
 import 'package:apdeteksi/history/domain/get_history_records.dart';
+import 'package:apdeteksi/history/domain/delete_history_record.dart';
 
 // ---- Dependency injection ----
 final historyDataSourceProvider =
-    Provider<HistoryDataSource>((ref) => HistoryLocalDataSource());
+    Provider<HistoryDataSource>((ref) => HistoryApiDataSource());
 
 final historyRepositoryProvider = Provider<HistoryRepository>(
   (ref) => HistoryRepositoryImpl(ref.watch(historyDataSourceProvider)),
@@ -18,6 +18,10 @@ final historyRepositoryProvider = Provider<HistoryRepository>(
 
 final getHistoryRecordsProvider = Provider<GetHistoryRecords>(
   (ref) => GetHistoryRecords(ref.watch(historyRepositoryProvider)),
+);
+
+final deleteHistoryRecordProvider = Provider<DeleteHistoryRecord>(
+  (ref) => DeleteHistoryRecord(ref.watch(historyRepositoryProvider)),
 );
 
 final filterHistoryRecordsProvider =

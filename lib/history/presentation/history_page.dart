@@ -9,6 +9,8 @@ import 'package:apdeteksi/history/domain/detection_record.dart';
 import 'package:apdeteksi/history/presentation/history_providers.dart';
 import 'package:apdeteksi/history/presentation/filter_chip_item.dart';
 import 'package:apdeteksi/history/presentation/record_card.dart';
+import 'package:apdeteksi/history/presentation/record_detail_page.dart';
+import 'package:apdeteksi/history/presentation/delete_record_dialog.dart';
 
 class HistoryPage extends ConsumerWidget {
   const HistoryPage({super.key});
@@ -150,7 +152,15 @@ class HistoryPage extends ConsumerWidget {
             AsyncValueView<List<DetectionRecord>>(
               value: records,
               onRetry: () => ref.invalidate(historyRecordsProvider),
-              builder: (items) => _RecordList(items: items),
+              builder: (items) => _RecordList(
+                items: items,
+                onTap: (r) => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => RecordDetailPage(record: r),
+                  ),
+                ),
+                onDelete: (r) => hapusRiwayat(context, ref, r),
+              ),
             ),
           ],
         ),
@@ -161,7 +171,13 @@ class HistoryPage extends ConsumerWidget {
 
 class _RecordList extends StatelessWidget {
   final List<DetectionRecord> items;
-  const _RecordList({required this.items});
+  final void Function(DetectionRecord) onTap;
+  final void Function(DetectionRecord) onDelete;
+  const _RecordList({
+    required this.items,
+    required this.onTap,
+    required this.onDelete,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -234,7 +250,11 @@ class _RecordList extends StatelessWidget {
           ],
         ),
       ));
-      children.addAll(entry.value.map((r) => RecordCard(record: r)));
+      children.addAll(entry.value.map((r) => RecordCard(
+            record: r,
+            onTap: () => onTap(r),
+            onDelete: () => onDelete(r),
+          )));
     }
     return Column(
         crossAxisAlignment: CrossAxisAlignment.start, children: children);

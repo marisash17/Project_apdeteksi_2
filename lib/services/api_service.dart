@@ -1,10 +1,11 @@
+
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../deteksi/apd_item.dart';
 
 class ApiService {
-  static const baseUrl = 'http://10.0.171.0:8000';
-  static const apiKey = 'nilai_kunci_kamu'; // isi kalau API_KEY di .env diisi
+  static const baseUrl = 'http://192.168.1.7:8000';
+  static const apiKey = '';
 
   static Map<String, String> get _headers => {
     'Content-Type': 'application/json',
@@ -16,7 +17,9 @@ class ApiService {
       Uri.parse('$baseUrl/deteksi'),
       headers: _headers,
     );
-    if (res.statusCode != 200) throw Exception('Gagal: ${res.statusCode}');
+    if (res.statusCode != 200) {
+      throw Exception('Gagal mengambil riwayat: ${res.statusCode}');
+    }
     return jsonDecode(res.body);
   }
 
@@ -38,7 +41,20 @@ class ApiService {
         'helm_las': helmLas,
       }),
     );
-    if (res.statusCode != 201) throw Exception('Gagal: ${res.statusCode}');
+    if (res.statusCode != 201) {
+      throw Exception('Gagal menyimpan deteksi: ${res.statusCode}');
+    }
+  }
+
+  static Future<void> hapusDeteksi(String id) async {
+    final res = await http.delete(
+      Uri.parse('$baseUrl/deteksi/$id'),
+      headers: _headers,
+    );
+
+    if (res.statusCode != 204) {
+      throw Exception('Gagal menghapus riwayat: ${res.statusCode}');
+    }
   }
 
   static Future<void> simpanHasil(List<ApdItem> items) {

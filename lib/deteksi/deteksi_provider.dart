@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,22 +7,40 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'apd_detector.dart';
 import 'apd_item.dart';
 
-/// Skor minimum bawaan agar sebuah deteksi dianggap valid.
-/// Makin rendah makin mudah terdeteksi, tapi makin banyak salah deteksi
-/// (misalnya kepala telanjang terbaca helm).
+/// Log deteksi (RAW skor, warna helm). Aktif juga di mode release. Matikan setelah selesai.
+const _kLog = true;
+
+/// Ambang ON bawaan kalau sebuah kelas belum punya ambang khusus.
 const _kMinConfidence = 0.4;
 
-/// Ambang batas khusus per kelas (menimpa [_kMinConfidence]).
-/// Cara menyetel: lihat log 'RAW <kelas> conf=...'. Arahkan kamera ke orang
-/// yang MEMAKAI APD lalu ke orang yang TIDAK memakainya, catat skor
-/// tertinggi tiap kasus, lalu isi ambang di antara keduanya.
-const _kClassMinConfidence = <String, double>{
-  'apron': 0.55,
-  'sepatu': 0.3, // benda kecil, skornya sering rendah
-  'kacamata': 0.25, // kacamata bening skornya rendah
-  'sarung_tangan': 0.6,
-  'helm_las': 0.55,
+/// Ambang ON per kelas: APD mulai dianggap terdeteksi saat skornya (yang sudah
+/// diperhalus, lihat [_kScoreDecay]) mencapai angka ini.
+/// Cara menyetel: lihat log 'RAW <kelas> conf=...' (mode debug). Arahkan kamera
+/// ke orang yang MEMAKAI APD lalu yang TIDAK memakainya, catat skor tertinggi
+/// tiap kasus, lalu isi ambang di antara keduanya.
+const _kOnConfidence = <String, double>{
+  'apron': 0.25, // kelas terlemah (AP50 0.41)
+  'sepatu': 0.30,
+  'kacamata': 0.22, // kacamata bening skornya rendah
+  'sarung_tangan': 0.28, // diturunkan agar lebih mudah terdeteksi
+  'helm_las': 0.42,
 };
+
+/// Ambang OFF per kelas: APD baru dianggap hilang kalau skor yang sudah
+/// diperhalus turun di bawah angka ini. Sengaja lebih rendah dari ambang ON
+/// (histeresis) supaya status tidak berkedip.
+const _kOffConfidence = <String, double>{
+  'apron': 0.12,
+  'sepatu': 0.15,
+  'kacamata': 0.10,
+  'sarung_tangan': 0.14,
+  'helm_las': 0.22,
+};
+
+/// Pengali peluruhan skor per frame. Skor = max(skor frame ini, skor lama * ini).
+/// Makin besar makin lama APD bertahan setelah tidak terlihat. Di ~1-2 fps,
+/// 0.8 membuat APD bertahan sekitar 3 frame setelah deteksi terakhir.
+const _kScoreDecay = 0.8;
 
 /// Helm proyek berwarna kuning terang, sedangkan helm las penutup muka gelap.
 /// Kalau sekian persen titik di dalam kotak "helm las" berwarna kuning, itu
@@ -28,19 +48,6 @@ const _kClassMinConfidence = <String, double>{
 /// membebaskan kacamata). Naikkan angkanya kalau helm las asli ikut tersaring,
 /// turunkan kalau helm proyek masih lolos. Lihat log 'helm_las kuning='.
 const _kHelmKuningMin = 0.25;
-
-/// Berapa frame berturut-turut sebuah APD harus terlihat sebelum dianggap
-/// terdeteksi (menyaring tebakan nyasar yang cuma muncul sekejap).
-const _kConfirmFrames = 2;
-
-/// Jumlah frame konfirmasi khusus per kelas (menimpa [_kConfirmFrames]).
-const _kClassConfirmFrames = <String, int>{
-  'kacamata': 1,
-};
-
-/// Berapa frame berturut-turut item boleh "hilang" sebelum dianggap
-/// tidak terdeteksi (mencegah box berkedip).
-const _kHoldFrames = 3;
 
 const _emptyItems = [
   ApdItem(id: 'apron', name: 'Apron', isDetected: false),
@@ -189,8 +196,11 @@ double _fraksiKuning(
 }
 
 class DeteksiNotifier extends Notifier<DeteksiState> {
-  final Map<String, int> _misses = {};
-  final Map<String, int> _hits = {};
+  /// Skor yang sudah diperhalus per APD (naik cepat, turun perlahan).
+  final Map<String, double> _score = {};
+
+  /// Status menyala/mati per APD (dengan histeresis ON/OFF).
+  final Map<String, bool> _on = {};
   bool _processing = false;
 
   @override
@@ -235,56 +245,63 @@ class DeteksiNotifier extends Notifier<DeteksiState> {
     int rotation,
     bool mirrored,
   ) {
-    // Log keluaran mentah model (sebelum difilter) untuk mencari penyebab
-    // APD yang tidak terdeteksi. Hanya aktif di mode debug.
-    if (kDebugMode) {
+    // Log keluaran mentah model (sebelum difilter). Hanya aktif di mode debug.
+    if (_kLog) {
       for (final d in results) {
         debugPrint('RAW ${d.id} conf=${d.confidence.toStringAsFixed(2)}');
       }
     }
 
     // Ambil deteksi dengan confidence tertinggi per jenis APD.
-    final best = <String, ApdDetection>{};
+    final top = <String, ApdDetection>{};
     for (final d in results) {
-      final minConf = _kClassMinConfidence[d.id] ?? _kMinConfidence;
-      if (d.confidence < minConf) continue;
+      // Apron menutupi badan, jadi kotaknya tidak mungkin sangat kecil.
+      if (d.id == 'apron' && d.box.width * d.box.height < 0.03) continue;
 
       // Helm proyek (kuning) bukan helm las penutup muka: abaikan.
       if (d.id == 'helm_las') {
         final kuning = _fraksiKuning(image, d.box, rotation, mirrored);
-        if (kDebugMode) {
+        if (_kLog) {
           debugPrint('helm_las kuning=${kuning.toStringAsFixed(2)}');
         }
         if (kuning >= _kHelmKuningMin) continue;
       }
 
-      final cur = best[d.id];
-      if (cur == null || d.confidence > cur.confidence) best[d.id] = d;
+      final cur = top[d.id];
+      if (cur == null || d.confidence > cur.confidence) top[d.id] = d;
     }
 
     final next = state.items.map((item) {
-      final hit = best[item.id];
-      if (hit != null) {
-        _misses[item.id] = 0;
-        final hits = ((_hits[item.id] ?? 0) + 1).clamp(0, 5).toInt();
-        _hits[item.id] = hits;
-        // Belum cukup frame berturut-turut: pertahankan status lama.
-        final needed = _kClassConfirmFrames[item.id] ?? _kConfirmFrames;
-        if (hits < needed) return item;
-        return ApdItem(
-          id: item.id,
-          name: item.name,
-          isDetected: true,
-          confidence: hit.confidence,
-          box: hit.box,
-        );
+      final cand = top[item.id];
+
+      // Skor naik langsung ke nilai frame ini, tapi turun perlahan.
+      final prev = _score[item.id] ?? 0.0;
+      final skorFrame = cand?.confidence ?? 0.0;
+      final skor = math.max(skorFrame, prev * _kScoreDecay);
+      _score[item.id] = skor;
+
+      // Histeresis: ON di atas ambang ON, OFF hanya di bawah ambang OFF.
+      final onT = _kOnConfidence[item.id] ?? _kMinConfidence;
+      final offT = _kOffConfidence[item.id] ?? onT * 0.5;
+      var on = _on[item.id] ?? false;
+      if (!on && skor >= onT) {
+        on = true;
+      } else if (on && skor < offT) {
+        on = false;
       }
-      // Satu frame yang meleset hanya mengurangi 1, tidak mengulang dari nol.
-      _hits[item.id] = ((_hits[item.id] ?? 0) - 1).clamp(0, 5).toInt();
-      final miss = (_misses[item.id] ?? 0) + 1;
-      _misses[item.id] = miss;
-      if (item.isDetected && miss < _kHoldFrames) return item;
-      return ApdItem(id: item.id, name: item.name, isDetected: false);
+      _on[item.id] = on;
+
+      if (!on) {
+        return ApdItem(id: item.id, name: item.name, isDetected: false);
+      }
+      // Kalau frame ini tidak ada kotak baru, pakai kotak terakhir.
+      return ApdItem(
+        id: item.id,
+        name: item.name,
+        isDetected: true,
+        confidence: skor,
+        box: cand?.box ?? item.box,
+      );
     }).toList();
 
     state = state.copyWith(
@@ -294,8 +311,8 @@ class DeteksiNotifier extends Notifier<DeteksiState> {
   }
 
   void _clear() {
-    _misses.clear();
-    _hits.clear();
+    _score.clear();
+    _on.clear();
     state = state.copyWith(items: _emptyItems);
   }
 

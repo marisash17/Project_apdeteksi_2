@@ -11,23 +11,6 @@ import 'apd_item.dart';
 /// Lokasi model hasil export YOLOv8 (lihat README langkah konversi).
 const String kModelAsset = 'assets/models/best_float32.tflite';
 
-/// Ambang skor minimum di dalam detektor (provider punya ambang sendiri, 0.5).
-const double _kScoreThreshold = 0.1;
-
-/// Matikan (false) kalau sudah selesai debugging.
-const bool _kDebug = true;
-
-/// Saklar uji. Kalau deteksi tidak jalan, coba ubah satu per satu:
-/// false = pakai cara lama yang sudah terbukti jalan (di thread utama).
-const bool _kIsolateInference = true;
-const bool _kFlatInput = true;
-
-/// Coba pakai GPU HP (jauh lebih cepat untuk model ini). Kalau gagal dimuat,
-/// otomatis kembali ke CPU. Saat GPU dipakai, model dijalankan di thread utama
-/// (delegate GPU tidak boleh pindah thread), tapi singkat karena GPU cepat.
-const bool _kUseGpu = false;
-const double _kIouThreshold = 0.45;
-
 /// Urutan kelas HARUS sama dengan data.yaml saat training:
 /// 0 apron, 1 gloves, 2 shoes, 3 helmet, 4 glasses.
 const List<String> _kClassIds = [
@@ -37,6 +20,31 @@ const List<String> _kClassIds = [
   'helm_las',
   'kacamata',
 ];
+
+/// Lantai skor di detektor, urutan SAMA dengan [_kClassIds].
+/// Sengaja rendah: keputusan "terdeteksi atau tidak" diambil di provider
+/// (ambang ON/OFF per kelas). Kalau lantai ini lebih tinggi dari ambang
+/// provider, deteksi lemah terbuang sebelum sampai ke provider.
+const List<double> _kClassThreshold = [0.15, 0.15, 0.15, 0.15, 0.15];
+
+/// Matikan (false) di rilis. Saat true, log timing dan skor per kelas dicetak.
+const bool _kDebug = true;
+
+/// Saklar uji. Kalau deteksi tidak jalan, coba ubah satu per satu:
+/// false = pakai cara lama yang sudah terbukti jalan (di thread utama).
+const bool _kIsolateInference = true;
+const bool _kFlatInput = true;
+
+/// Coba pakai GPU HP. Kalau gagal dimuat, otomatis kembali ke CPU.
+/// Saat GPU dipakai, model dijalankan di thread utama.
+const bool _kUseGpu = false;
+
+/// NMS dalam kelas yang sama.
+const double _kIouThreshold = 0.45;
+
+/// NMS antar kelas: kalau dua box beda kelas menumpuk hampir sama persis,
+/// simpan yang skornya lebih tinggi (mengurangi sepatu terbaca helm, dsb).
+const double _kCrossClassIou = 0.80;
 
 /// YOLOv8 TFLite berjalan langsung di HP (tanpa server).
 class TfliteApdDetector implements ApdDetector {
@@ -49,6 +57,8 @@ class TfliteApdDetector implements ApdDetector {
   bool _nchw = false;
   // Bentuk output: [1, 4+nc, N] (umum) atau [1, N, 4+nc].
   List<int> _outShape = const [1, 9, 8400];
+  // Buffer output dipakai ulang tiap frame supaya tidak memicu GC besar.
+  List<List<List<double>>>? _outBuf;
 
   @override
   Future<void> load() async {
@@ -74,6 +84,11 @@ class TfliteApdDetector implements ApdDetector {
       _inH = _nchw ? inShape[2] : inShape[1];
       _inW = _nchw ? inShape[3] : inShape[2];
       _outShape = it.getOutputTensor(0).shape;
+      _outBuf = List.generate(
+        1,
+        (_) =>
+            List.generate(_outShape[1], (_) => List.filled(_outShape[2], 0.0)),
+      );
       _interpreter = it;
       if (!_usingGpu) {
         _iso = await IsolateInterpreter.create(address: it.address);
@@ -94,7 +109,8 @@ class TfliteApdDetector implements ApdDetector {
     required bool mirrored,
   }) async {
     final it = _interpreter;
-    if (it == null) {
+    final output = _outBuf;
+    if (it == null || output == null) {
       if (_frameCount++ % 20 == 0) {
         debugPrint('Deteksi dilewati: model belum/gagal dimuat');
       }
@@ -112,7 +128,7 @@ class TfliteApdDetector implements ApdDetector {
     final padX = (_inW - newW) / 2;
     final padY = (_inH - newH) / 2;
 
-    // Salin data frame (kecil) lalu proses di isolate lain supaya UI tidak macet.
+    // Salin data frame lalu proses di isolate lain supaya UI tidak macet.
     final args = _PreArgs(
       planes: [for (final p in image.planes) p.bytes],
       bytesPerRow: [for (final p in image.planes) p.bytesPerRow],
@@ -135,6 +151,7 @@ class TfliteApdDetector implements ApdDetector {
 
     if (_kDebug && _frameCount % 5 == 0) {
       // Rata-rata input: ~0.447 tetap = gambar kosong/tidak terisi.
+      // Nilai < 0.2 atau tidak berubah = kamera bermasalah / frame gelap.
       var sum = 0.0, n = 0;
       for (var i = 0; i < input.length; i += 997) {
         sum += input[i];
@@ -149,10 +166,6 @@ class TfliteApdDetector implements ApdDetector {
     }
 
     final isChannelsFirst = _outShape[1] < _outShape[2];
-    final output = List.generate(
-      1,
-      (_) => List.generate(_outShape[1], (_) => List.filled(_outShape[2], 0.0)),
-    );
 
     final nestedShape = _nchw ? [1, 3, _inH, _inW] : [1, _inH, _inW, 3];
     final Object modelInput = _kFlatInput
@@ -188,7 +201,7 @@ class TfliteApdDetector implements ApdDetector {
       }
       if (bestScore > maxScore) maxScore = bestScore;
       if (best < 0 || best >= _kClassIds.length) continue;
-      if (bestScore < _kScoreThreshold) continue;
+      if (bestScore < _kClassThreshold[best]) continue;
 
       var cx = at(0, i), cy = at(1, i), w = at(2, i), h = at(3, i);
       // Sebagian export memberi koordinat 0..1, sebagian dalam piksel.
@@ -213,20 +226,21 @@ class TfliteApdDetector implements ApdDetector {
     }
 
     final kept = _nms(cands);
-    if (_frameCount++ % 5 == 0) {
+    if (_kDebug && _frameCount % 5 == 0) {
       debugPrint(
-        'Deteksi: ${sw.elapsedMilliseconds} ms (preprocess $tPre ms, model $tInfer ms), skorMax=${maxScore.toStringAsFixed(2)}, '
+        'Deteksi: ${sw.elapsedMilliseconds} ms (preprocess $tPre ms, model $tInfer ms), '
+        'skorMax=${maxScore.toStringAsFixed(2)}, '
         'kandidat=${cands.length}, lolos=${kept.length}',
       );
-      if (_kDebug) {
-        final per = [
-          for (var c = 0; c < nc; c++)
-            '${c < _kClassIds.length ? _kClassIds[c] : 'cls$c'}='
-                '${perClassMax[c].toStringAsFixed(2)}',
-        ].join(' ');
-        debugPrint('DEBUG skor per kelas: $per (nc=$nc, rows=$rows)');
-      }
+      final per = [
+        for (var c = 0; c < nc; c++)
+          '${c < _kClassIds.length ? _kClassIds[c] : 'cls$c'}='
+              '${perClassMax[c].toStringAsFixed(2)}',
+      ].join(' ');
+      debugPrint('DEBUG skor per kelas: $per (nc=$nc, rows=$rows)');
     }
+    _frameCount++;
+
     return [
       for (final c in kept)
         ApdDetection(
@@ -243,13 +257,16 @@ class TfliteApdDetector implements ApdDetector {
     ];
   }
 
+  /// NMS dalam kelas yang sama, lalu NMS antar kelas untuk box yang
+  /// menumpuk hampir identik (mis. sepatu terbaca juga sebagai helm).
   List<_Cand> _nms(List<_Cand> cands) {
     cands.sort((a, b) => b.score.compareTo(a.score));
     final kept = <_Cand>[];
     for (final c in cands) {
       var suppressed = false;
       for (final k in kept) {
-        if (k.cls == c.cls && _iou(k, c) > _kIouThreshold) {
+        final iou = _iou(k, c);
+        if (k.cls == c.cls ? iou > _kIouThreshold : iou > _kCrossClassIou) {
           suppressed = true;
           break;
         }

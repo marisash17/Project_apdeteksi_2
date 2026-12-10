@@ -43,3 +43,11 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+# Tambahkan baris-baris ini ke .gitignore di root proyek
+.env
+backend/__pycache__/
+backend/.venv/
+backend/*.db
+.pytest_cache/
+.ruff_cache/
+*.pyc

@@ -14,6 +14,7 @@ import 'deteksi_provider.dart';
 import 'frame_snapshot.dart';
 import 'hasil_deteksi_page.dart';
 import 'live_camera_view.dart';
+import '../services/api_service.dart';
 
 const _kGreenDark = Color(0xFF2E8B3D);
 const _kGreenIcon = Color(0xFF3FAE5A);
@@ -76,7 +77,6 @@ class _DeteksiPageState extends ConsumerState<DeteksiPage> {
   final AudioPlayer _player = AudioPlayer();
 
   /// Memutar suara sesuai hasil. File ada di assets/audio/.
-    /// Memutar suara sesuai hasil. File ada di assets/audio/.
   Future<void> _mainkanSuara(bool lengkap) async {
     final pengaturan = ref.read(appSettingsProvider);
 
@@ -155,14 +155,38 @@ class _DeteksiPageState extends ConsumerState<DeteksiPage> {
     }
   }
 
+  /// Menyimpan hasil scan ke MySQL dan menampilkan berhasil/gagalnya.
+  Future<void> _simpanKeServer(List<ApdItem> items) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    String pesan;
+    debugPrint('MULAI SIMPAN ke ${ApiService.baseUrl}');
+    try {
+      await ApiService.simpanHasil(items).timeout(const Duration(seconds: 10));
+      pesan = 'Tersimpan ke database';
+    } catch (e) {
+      pesan = 'Gagal simpan: $e';
+    }
+    debugPrint(pesan);
+    if (messenger != null && messenger.mounted) {
+      messenger.showSnackBar(SnackBar(content: Text(pesan)));
+    }
+  }
+
   Future<void> _bukaHasil(DeteksiState state) async {
     final waktu = DateTime.now();
     // Suara berbeda untuk APD lengkap dan tidak lengkap.
     _mainkanSuara(state.isComplete);
     // Hanya pemeriksaan dengan kamera aktif yang masuk riwayat.
     if (state.cameraActive) {
+      // Kirim ke database lewat FastAPI. Sengaja tidak di-await supaya
+      // halaman hasil tidak menunggu jaringan.
+      _simpanKeServer(state.items);
+
       await HistoryLocalDataSource().add(
-        {for (final i in state.items) if (i.isDetected) i.id},
+        {
+          for (final i in state.items)
+            if (i.isDetected) i.id,
+        },
         state.lokasi,
         waktu,
       );
@@ -417,10 +441,7 @@ class _LockChip extends StatelessWidget {
         borderRadius: BorderRadius.circular(22),
         border: Border.all(color: _kGreenIcon.withValues(alpha: 0.7)),
         boxShadow: [
-          BoxShadow(
-            color: _kGreenIcon.withValues(alpha: 0.25),
-            blurRadius: 14,
-          ),
+          BoxShadow(color: _kGreenIcon.withValues(alpha: 0.25), blurRadius: 14),
         ],
       ),
       child: Row(

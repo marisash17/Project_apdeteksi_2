@@ -3,7 +3,7 @@ import 'package:http/http.dart' as http;
 import '../deteksi/apd_item.dart';
 
 class ApiService {
-  static const baseUrl = 'http://10.148.129.4:8000';
+  static const baseUrl = 'https://steadfast-unsliced-cilantro.ngrok-free.dev';
   static const apiKey = 'ganti_kunci_rahasia';
 
   static Map<String, String> get _headers => {

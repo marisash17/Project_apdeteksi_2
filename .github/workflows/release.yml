@@ -18,6 +18,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
 
       - uses: subosito/flutter-action@v2
         with:
@@ -27,7 +28,16 @@ jobs:
 
       - run: flutter pub get
 
-      - run: flutter build apk --release
+      - name: Build APK (ulangi sampai 3x kalau gagal unduh dependency)
+        run: |
+          for i in 1 2 3; do
+            if flutter build apk --release; then
+              exit 0
+            fi
+            echo "Build gagal (percobaan $i), tunggu lalu coba lagi..."
+            sleep 60
+          done
+          exit 1
 
       - name: Ganti nama APK
         run: cp build/app/outputs/flutter-apk/app-release.apk APDeteksi-${{ github.ref_name }}.apk

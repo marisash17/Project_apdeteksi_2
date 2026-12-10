@@ -59,7 +59,10 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
   Future<void> setSuara(SuaraPilihan suara) async {
     state = state.copyWith(suara: suara);
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_kSuara, suara == SuaraPilihan.cowo ? 'cowo' : 'cewe');
+    await prefs.setString(
+      _kSuara,
+      suara == SuaraPilihan.cowo ? 'cowo' : 'cewe',
+    );
   }
 
   Future<void> setSuaraAktif(bool aktif) async {

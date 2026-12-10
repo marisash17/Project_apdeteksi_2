@@ -9,8 +9,9 @@ import 'package:apdeteksi/history/domain/get_history_records.dart';
 import 'package:apdeteksi/history/domain/delete_history_record.dart';
 
 // ---- Dependency injection ----
-final historyDataSourceProvider =
-    Provider<HistoryDataSource>((ref) => HistoryApiDataSource());
+final historyDataSourceProvider = Provider<HistoryDataSource>(
+  (ref) => HistoryApiDataSource(),
+);
 
 final historyRepositoryProvider = Provider<HistoryRepository>(
   (ref) => HistoryRepositoryImpl(ref.watch(historyDataSourceProvider)),
@@ -24,8 +25,9 @@ final deleteHistoryRecordProvider = Provider<DeleteHistoryRecord>(
   (ref) => DeleteHistoryRecord(ref.watch(historyRepositoryProvider)),
 );
 
-final filterHistoryRecordsProvider =
-    Provider<FilterHistoryRecords>((ref) => const FilterHistoryRecords());
+final filterHistoryRecordsProvider = Provider<FilterHistoryRecords>(
+  (ref) => const FilterHistoryRecords(),
+);
 
 // ---- UI state ----
 class HistoryFilterNotifier extends Notifier<HistoryFilter> {
@@ -37,7 +39,8 @@ class HistoryFilterNotifier extends Notifier<HistoryFilter> {
 
 final historyFilterProvider =
     NotifierProvider<HistoryFilterNotifier, HistoryFilter>(
-        HistoryFilterNotifier.new);
+      HistoryFilterNotifier.new,
+    );
 
 class HistoryDateNotifier extends Notifier<DateTime?> {
   @override
@@ -46,16 +49,18 @@ class HistoryDateNotifier extends Notifier<DateTime?> {
   void set(DateTime? date) => state = date;
 }
 
-final historyDateProvider =
-    NotifierProvider<HistoryDateNotifier, DateTime?>(HistoryDateNotifier.new);
+final historyDateProvider = NotifierProvider<HistoryDateNotifier, DateTime?>(
+  HistoryDateNotifier.new,
+);
 
 // ---- Data ----
 final historyRecordsProvider = FutureProvider<List<DetectionRecord>>(
   (ref) => ref.watch(getHistoryRecordsProvider)(),
 );
 
-final filteredHistoryProvider =
-    Provider<AsyncValue<List<DetectionRecord>>>((ref) {
+final filteredHistoryProvider = Provider<AsyncValue<List<DetectionRecord>>>((
+  ref,
+) {
   final filter = ref.watch(historyFilterProvider);
   final date = ref.watch(historyDateProvider);
   final filterUseCase = ref.watch(filterHistoryRecordsProvider);

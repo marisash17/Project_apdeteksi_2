@@ -162,9 +162,9 @@ class _DeteksiPageState extends ConsumerState<DeteksiPage> {
     debugPrint('MULAI SIMPAN ke ${ApiService.baseUrl}');
     try {
       await ApiService.simpanHasil(items).timeout(const Duration(seconds: 10));
-      pesan = 'Tersimpan ke database';
+      pesan = 'Data Tersimpan';
     } catch (e) {
-      pesan = 'Gagal simpan: $e';
+      pesan = 'Gagal Simpan: $e';
     }
     debugPrint(pesan);
     if (messenger != null && messenger.mounted) {

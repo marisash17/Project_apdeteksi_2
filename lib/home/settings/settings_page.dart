@@ -11,9 +11,9 @@ import 'package:apdeteksi/home/settings/settings_widgets.dart';
 
 /// Membuka halaman Pengaturan (layar penuh).
 Future<void> openPengaturan(BuildContext context) {
-  return Navigator.of(context).push<void>(
-    MaterialPageRoute(builder: (_) => const SettingsPage()),
-  );
+  return Navigator.of(
+    context,
+  ).push<void>(MaterialPageRoute(builder: (_) => const SettingsPage()));
 }
 
 // ---------------------------------------------------------------------------
@@ -103,12 +103,14 @@ class _AudioSettingsPageState extends ConsumerState<AudioSettingsPage> {
     super.dispose();
   }
 
-  /// Memutar contoh suara (versi "lengkap") sesuai pilihan.
-  Future<void> _cobaSuara(SuaraPilihan suara) async {
+  /// Memutar contoh suara sesuai pilihan (cewe/cowo) dan jenis
+  /// (lengkap / tidak lengkap).
+  Future<void> _cobaSuara(SuaraPilihan suara, {required bool lengkap}) async {
     final nama = suara == SuaraPilihan.cowo ? 'cowo' : 'cewe';
+    final jenis = lengkap ? 'lengkap' : 'tidak_lengkap';
     try {
       await _player.stop();
-      await _player.play(AssetSource('audio/voice_lengkap_$nama.mp3'));
+      await _player.play(AssetSource('audio/voice_${jenis}_$nama.mp3'));
     } catch (e) {
       debugPrint('Gagal memutar contoh suara: $e');
     }
@@ -167,9 +169,12 @@ class _AudioSettingsPageState extends ConsumerState<AudioSettingsPage> {
                       selected: settings.suara == SuaraPilihan.cewe,
                       onSelect: () {
                         notifier.setSuara(SuaraPilihan.cewe);
-                        _cobaSuara(SuaraPilihan.cewe);
+                        _cobaSuara(SuaraPilihan.cewe, lengkap: true);
                       },
-                      onPlay: () => _cobaSuara(SuaraPilihan.cewe),
+                      onPlayLengkap: () =>
+                          _cobaSuara(SuaraPilihan.cewe, lengkap: true),
+                      onPlayTidakLengkap: () =>
+                          _cobaSuara(SuaraPilihan.cewe, lengkap: false),
                     ),
                     const SizedBox(height: 12),
                     _VoiceOption(
@@ -178,9 +183,12 @@ class _AudioSettingsPageState extends ConsumerState<AudioSettingsPage> {
                       selected: settings.suara == SuaraPilihan.cowo,
                       onSelect: () {
                         notifier.setSuara(SuaraPilihan.cowo);
-                        _cobaSuara(SuaraPilihan.cowo);
+                        _cobaSuara(SuaraPilihan.cowo, lengkap: true);
                       },
-                      onPlay: () => _cobaSuara(SuaraPilihan.cowo),
+                      onPlayLengkap: () =>
+                          _cobaSuara(SuaraPilihan.cowo, lengkap: true),
+                      onPlayTidakLengkap: () =>
+                          _cobaSuara(SuaraPilihan.cowo, lengkap: false),
                     ),
                   ],
                 ),
@@ -269,21 +277,24 @@ class _SwitchCard extends StatelessWidget {
   }
 }
 
-/// Kartu pilihan suara: ikon, nama, tombol putar contoh, dan penanda terpilih.
+/// Kartu pilihan suara: ikon, nama, penanda terpilih, dan dua tombol
+/// untuk mencoba suara "Lengkap" dan "Tidak lengkap".
 class _VoiceOption extends StatelessWidget {
   const _VoiceOption({
     required this.icon,
     required this.label,
     required this.selected,
     required this.onSelect,
-    required this.onPlay,
+    required this.onPlayLengkap,
+    required this.onPlayTidakLengkap,
   });
 
   final IconData icon;
   final String label;
   final bool selected;
   final VoidCallback onSelect;
-  final VoidCallback onPlay;
+  final VoidCallback onPlayLengkap;
+  final VoidCallback onPlayTidakLengkap;
 
   @override
   Widget build(BuildContext context) {
@@ -294,7 +305,7 @@ class _VoiceOption extends StatelessWidget {
         onTap: onSelect,
         borderRadius: BorderRadius.circular(18),
         child: Container(
-          padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(18),
             border: Border.all(
@@ -302,50 +313,88 @@ class _VoiceOption extends StatelessWidget {
               width: selected ? 1.8 : 1,
             ),
           ),
-          child: Row(
+          child: Column(
             children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: AppColors.navy.withAlpha(selected ? 255 : 18),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Icon(
-                  icon,
-                  size: 24,
-                  color: selected ? Colors.white : AppColors.navy,
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Text(
-                  label,
-                  style: const TextStyle(
-                    color: AppPalette.ink,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
+              Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: AppColors.navy.withAlpha(selected ? 255 : 18),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Icon(
+                      icon,
+                      size: 24,
+                      color: selected ? Colors.white : AppColors.navy,
+                    ),
                   ),
-                ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Text(
+                      label,
+                      style: const TextStyle(
+                        color: AppPalette.ink,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  Icon(
+                    selected
+                        ? Icons.radio_button_checked_rounded
+                        : Icons.radio_button_unchecked_rounded,
+                    color: selected ? AppColors.navy : AppColors.grey,
+                  ),
+                ],
               ),
-              IconButton(
-                onPressed: onPlay,
-                tooltip: 'Coba suara',
-                icon: const Icon(Icons.play_circle_outline_rounded, size: 28),
-                color: AppColors.navy,
-              ),
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: Icon(
-                  selected
-                      ? Icons.radio_button_checked_rounded
-                      : Icons.radio_button_unchecked_rounded,
-                  color: selected ? AppColors.navy : AppColors.grey,
-                ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: _PlayChip(label: 'Lengkap', onTap: onPlayLengkap),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _PlayChip(
+                      label: 'Tidak lengkap',
+                      onTap: onPlayTidakLengkap,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Tombol kecil "putar contoh" dengan label.
+class _PlayChip extends StatelessWidget {
+  const _PlayChip({required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return OutlinedButton.icon(
+      onPressed: onTap,
+      icon: const Icon(Icons.play_circle_outline_rounded, size: 20),
+      label: Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+      ),
+      style: OutlinedButton.styleFrom(
+        foregroundColor: AppColors.navy,
+        side: const BorderSide(color: AppColors.border),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
     );
   }

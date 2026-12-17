@@ -5,16 +5,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../core/settings/app_settings.dart';
-import '../core/theme/app_colors.dart';
-import '../history/data/history_local_data_source.dart';
-import '../history/presentation/history_providers.dart';
-import 'apd_item.dart';
-import 'deteksi_provider.dart';
-import 'frame_snapshot.dart';
+import '../../../core/settings/app_settings.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../history/data/history_local_data_source.dart';
+import '../../../history/presentation/history_providers.dart';
+import '../../../services/api_service.dart';
+import '../../data/datasources/frame_capture.dart';
+import '../../domain/entities/apd_item.dart';
+import '../../domain/entities/apd_snapshot.dart';
+import '../providers/deteksi_provider.dart';
+import '../widgets/live_camera_view.dart';
 import 'hasil_deteksi_page.dart';
-import 'live_camera_view.dart';
-import '../services/api_service.dart';
 
 const _kGreenDark = Color(0xFF2E8B3D);
 const _kGreenIcon = Color(0xFF3FAE5A);
@@ -155,20 +156,57 @@ class _DeteksiPageState extends ConsumerState<DeteksiPage> {
     }
   }
 
+  /// Menampilkan notifikasi melayang (gaya sama dengan "Riwayat dihapus").
+  void _tampilkanNotif(
+    ScaffoldMessengerState messenger, {
+    required String pesan,
+    required bool berhasil,
+  }) {
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: berhasil ? AppColors.navy : _kRed,
+          margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          duration: const Duration(seconds: 3),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+          content: Row(
+            children: [
+              Icon(
+                berhasil
+                    ? Icons.check_circle_rounded
+                    : Icons.error_outline_rounded,
+                color: Colors.white,
+                size: 20,
+              ),
+              const SizedBox(width: 10),
+              Expanded(child: Text(pesan)),
+            ],
+          ),
+        ),
+      );
+  }
+
   /// Menyimpan hasil scan ke MySQL dan menampilkan berhasil/gagalnya.
   Future<void> _simpanKeServer(List<ApdItem> items) async {
     final messenger = ScaffoldMessenger.maybeOf(context);
+    bool berhasil;
     String pesan;
     debugPrint('MULAI SIMPAN ke ${ApiService.baseUrl}');
     try {
       await ApiService.simpanHasil(items).timeout(const Duration(seconds: 10));
-      pesan = 'Data Tersimpan';
+      berhasil = true;
+      pesan = 'Data berhasil disimpan';
     } catch (e) {
-      pesan = 'Gagal Simpan: $e';
+      debugPrint('Gagal simpan: $e');
+      berhasil = false;
+      pesan = 'Gagal menyimpan, periksa koneksi internet';
     }
-    debugPrint(pesan);
     if (messenger != null && messenger.mounted) {
-      messenger.showSnackBar(SnackBar(content: Text(pesan)));
+      _tampilkanNotif(messenger, pesan: pesan, berhasil: berhasil);
     }
   }
 

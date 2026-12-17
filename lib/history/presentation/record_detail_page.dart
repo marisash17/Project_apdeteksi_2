@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:apdeteksi/core/theme/app_colors.dart';
-import 'package:apdeteksi/deteksi/forward_chaining.dart';
+import 'package:apdeteksi/deteksi/domain/usecases/forward_chaining.dart';
 import 'package:apdeteksi/history/domain/detection_record.dart';
 import 'package:apdeteksi/history/presentation/delete_record_dialog.dart';
 
@@ -146,8 +146,11 @@ class RecordDetailPage extends ConsumerWidget {
                         height: 52,
                         child: ElevatedButton.icon(
                           onPressed: () async {
-                            final dihapus =
-                                await hapusRiwayat(context, ref, record);
+                            final dihapus = await hapusRiwayat(
+                              context,
+                              ref,
+                              record,
+                            );
                             if (dihapus && context.mounted) {
                               Navigator.of(context).pop();
                             }
@@ -482,7 +485,6 @@ class _ApdRow extends StatelessWidget {
     );
   }
 }
-
 
 class _SaranCard extends StatelessWidget {
   const _SaranCard({required this.warna, required this.missing});

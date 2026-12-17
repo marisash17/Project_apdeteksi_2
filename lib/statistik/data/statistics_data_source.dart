@@ -1,4 +1,4 @@
-import 'package:apdeteksi/deteksi/forward_chaining.dart';
+import 'package:apdeteksi/deteksi/domain/usecases/forward_chaining.dart';
 import 'package:apdeteksi/history/data/history_data_source.dart';
 import 'package:apdeteksi/history/domain/detection_record.dart';
 import '../domain/statistics_summary.dart';
@@ -18,7 +18,8 @@ class StatisticsLocalDataSource implements StatisticsDataSource {
     final semua = await _history.fetchRecords();
     final n = DateTime.now();
     final besok = DateTime(n.year, n.month, n.day + 1);
-    DateTime mundur(int hari) => DateTime(besok.year, besok.month, besok.day - hari);
+    DateTime mundur(int hari) =>
+        DateTime(besok.year, besok.month, besok.day - hari);
     List<DetectionRecord> antara(DateTime a, DateTime b) => semua
         .where((r) => !r.detectedAt.isBefore(a) && r.detectedAt.isBefore(b))
         .toList();
@@ -48,12 +49,17 @@ class StatisticsLocalDataSource implements StatisticsDataSource {
     final lalu = antara(mundur(hari * 2), mundur(hari));
     final kurang = [
       for (final e in kNamaApd.entries)
-        {'name': e.value, 'count': kini.where((r) => r.missing.contains(e.key)).length},
+        {
+          'name': e.value,
+          'count': kini.where((r) => r.missing.contains(e.key)).length,
+        },
     ]..sort((a, b) => (b['count'] as int).compareTo(a['count'] as int));
 
     return StatisticsModel.fromMap({
       'average_score': (skor(kini) * 100).round(),
-      'trend_percent': lalu.isEmpty ? 0 : ((skor(kini) - skor(lalu)) * 100).round(),
+      'trend_percent': lalu.isEmpty
+          ? 0
+          : ((skor(kini) - skor(lalu)) * 100).round(),
       'scores': batang,
       'missed': kurang,
     });

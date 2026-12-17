@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:apdeteksi/deteksi/forward_chaining.dart';
+import 'package:apdeteksi/deteksi/domain/usecases/forward_chaining.dart';
 import 'package:apdeteksi/history/data/detection_record_model.dart';
 import 'package:apdeteksi/history/data/history_data_source.dart';
 
@@ -18,7 +18,11 @@ class HistoryLocalDataSource implements HistoryDataSource {
   Future<List<DetectionRecordModel>> fetchRecords() async {
     final prefs = await SharedPreferences.getInstance();
     return (prefs.getStringList(_key) ?? const [])
-        .map((s) => DetectionRecordModel.fromMap(jsonDecode(s) as Map<String, dynamic>))
+        .map(
+          (s) => DetectionRecordModel.fromMap(
+            jsonDecode(s) as Map<String, dynamic>,
+          ),
+        )
         .toList();
   }
 
@@ -33,7 +37,11 @@ class HistoryLocalDataSource implements HistoryDataSource {
   }
 
   /// Simpan satu pemeriksaan. [terdeteksi] = id APD yang terdeteksi.
-  Future<void> add(Set<String> terdeteksi, String tempat, DateTime waktu) async {
+  Future<void> add(
+    Set<String> terdeteksi,
+    String tempat,
+    DateTime waktu,
+  ) async {
     final fakta = {...terdeteksi};
     if (fakta.any(_pengganti.contains)) fakta.addAll(_pengganti);
 
@@ -52,15 +60,17 @@ class HistoryLocalDataSource implements HistoryDataSource {
 
     final prefs = await SharedPreferences.getInstance();
     final list = prefs.getStringList(_key) ?? <String>[];
-    list.add(jsonEncode({
-      'id': waktu.microsecondsSinceEpoch.toString(),
-      'detected_at': waktu.toIso8601String(),
-      'is_complete': hasil.status == StatusApd.lengkap,
-      'place': tempat,
-      'detail': detail,
-      'status': hasil.status.label,
-      'missing': hasil.kurang,
-    }));
+    list.add(
+      jsonEncode({
+        'id': waktu.microsecondsSinceEpoch.toString(),
+        'detected_at': waktu.toIso8601String(),
+        'is_complete': hasil.status == StatusApd.lengkap,
+        'place': tempat,
+        'detail': detail,
+        'status': hasil.status.label,
+        'missing': hasil.kurang,
+      }),
+    );
     await prefs.setStringList(_key, list);
   }
 }

@@ -2,8 +2,9 @@ import 'dart:math' as math;
 
 import 'package:camera/camera.dart';
 
-import 'apd_detector.dart';
-import 'apd_item.dart';
+import '../../domain/entities/apd_detection.dart';
+import '../../domain/entities/apd_item.dart';
+import '../../domain/repositories/apd_detector.dart';
 
 /// Detektor TIRUAN untuk mengembangkan tampilan bounding box tanpa model/server.
 ///

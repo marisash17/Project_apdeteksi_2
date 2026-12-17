@@ -24,6 +24,12 @@ class _FakeHistoryDataSource implements HistoryDataSource {
 
   @override
   Future<List<DetectionRecordModel>> fetchRecords() async => records;
+
+  // Wajib ada karena HistoryDataSource.deleteRecord bersifat abstrak.
+  // Sesuaikan tipe parameter/return dengan history_data_source.dart.
+  @override
+  Future<void> deleteRecord(String id) async =>
+      records.removeWhere((r) => r.id == id);
 }
 
 DetectionRecordModel _rec(
@@ -32,14 +38,13 @@ DetectionRecordModel _rec(
   required bool complete,
   String place = 'Lingkungan Praktik',
   String detail = '-',
-}) =>
-    DetectionRecordModel(
-      id: id,
-      detectedAt: at,
-      isComplete: complete,
-      place: place,
-      detail: detail,
-    );
+}) => DetectionRecordModel(
+  id: id,
+  detectedAt: at,
+  isComplete: complete,
+  place: place,
+  detail: detail,
+);
 
 DateTime _hariLalu(int n) {
   final now = DateTime.now();
@@ -47,24 +52,41 @@ DateTime _hariLalu(int n) {
 }
 
 List<DetectionRecordModel> _make(int ago, int total, int complete) => [
-      for (var k = 0; k < total; k++)
-        _rec('r${ago}_$k', _hariLalu(ago), complete: k < complete),
-    ];
+  for (var k = 0; k < total; k++)
+    _rec('r${ago}_$k', _hariLalu(ago), complete: k < complete),
+];
 
 /// Hari ini 3 (2 lengkap), kemarin 2 (1), 5 hari lalu 1 (1),
 /// 20 hari lalu 4 (3), 40 hari lalu 1 (0, di luar rentang 30 hari).
 List<DetectionRecordModel> _laporanData() => [
-      ..._make(0, 3, 2),
-      ..._make(1, 2, 1),
-      ..._make(5, 1, 1),
-      ..._make(20, 4, 3),
-      ..._make(40, 1, 0),
-    ];
+  ..._make(0, 3, 2),
+  ..._make(1, 2, 1),
+  ..._make(5, 1, 1),
+  ..._make(20, 4, 3),
+  ..._make(40, 1, 0),
+];
+
+/// Pengganti HistoryMockDataSource: 5 data, 3 lengkap, 2 tidak lengkap,
+/// 3 di antaranya hari ini (1 tidak lengkap di 'Jalur Perakitan').
+List<DetectionRecordModel> _riwayatData() {
+  final now = DateTime.now();
+  DateTime hariIni(int jam) => DateTime(now.year, now.month, now.day, jam);
+  return [
+    _rec('1', hariIni(10), complete: true),
+    _rec('2', hariIni(9), complete: false, place: 'Jalur Perakitan'),
+    _rec('3', hariIni(8), complete: true),
+    _rec('4', _hariLalu(1), complete: false),
+    _rec('5', _hariLalu(2), complete: true),
+  ];
+}
+
+HistoryRepositoryImpl _riwayatRepo() =>
+    HistoryRepositoryImpl(_FakeHistoryDataSource(_riwayatData()));
 
 void main() {
   group('Riwayat (history)', () {
     test('repository mengembalikan data dari data source', () async {
-      final repo = HistoryRepositoryImpl(HistoryMockDataSource());
+      final repo = _riwayatRepo();
 
       final records = await repo.getRecords();
 
@@ -88,7 +110,7 @@ void main() {
     });
 
     test('filter lengkap / tidak lengkap / semua', () async {
-      final repo = HistoryRepositoryImpl(HistoryMockDataSource());
+      final repo = _riwayatRepo();
       final records = await repo.getRecords();
       const filter = FilterHistoryRecords();
 
@@ -104,7 +126,7 @@ void main() {
     });
 
     test('hasil filter terurut dari yang terbaru', () async {
-      final repo = HistoryRepositoryImpl(HistoryMockDataSource());
+      final repo = _riwayatRepo();
       final result = const FilterHistoryRecords()(
         await repo.getRecords(),
         filter: HistoryFilter.all,
@@ -119,7 +141,7 @@ void main() {
     });
 
     test('filter tanggal hanya mengambil hari yang dipilih', () async {
-      final repo = HistoryRepositoryImpl(HistoryMockDataSource());
+      final repo = _riwayatRepo();
       final records = await repo.getRecords();
 
       final today = const FilterHistoryRecords()(
@@ -170,9 +192,7 @@ void main() {
       final incomplete = container.read(filteredHistoryProvider).requireValue;
       expect(incomplete.map((r) => r.id), ['b', 'c']);
 
-      container
-          .read(historyDateProvider.notifier)
-          .set(DateTime(2026, 1, 2));
+      container.read(historyDateProvider.notifier).set(DateTime(2026, 1, 2));
       final byDate = container.read(filteredHistoryProvider).requireValue;
       expect(byDate.map((r) => r.id), ['b']);
     });
@@ -256,7 +276,9 @@ void main() {
 
         expect(r.summary.total, r.rows.fold<int>(0, (s, e) => s + e.checked));
         expect(
-            r.summary.complete, r.rows.fold<int>(0, (s, e) => s + e.complete));
+          r.summary.complete,
+          r.rows.fold<int>(0, (s, e) => s + e.complete),
+        );
         expect(r.summary.lacking, r.summary.total - r.summary.complete);
         expect(r.summary.rate, inInclusiveRange(0, 100));
       }
@@ -314,31 +336,44 @@ void main() {
   group('DateFormatter', () {
     test('isSameDay & time', () {
       expect(
-          DateFormatter.isSameDay(DateTime(2026, 3, 4, 1), DateTime(2026, 3, 4, 23)),
-          isTrue);
-      expect(DateFormatter.isSameDay(DateTime(2026, 3, 4), DateTime(2026, 3, 5)),
-          isFalse);
+        DateFormatter.isSameDay(
+          DateTime(2026, 3, 4, 1),
+          DateTime(2026, 3, 4, 23),
+        ),
+        isTrue,
+      );
+      expect(
+        DateFormatter.isSameDay(DateTime(2026, 3, 4), DateTime(2026, 3, 5)),
+        isFalse,
+      );
       expect(DateFormatter.time(DateTime(2026, 1, 1, 7, 5)), '07:05');
     });
 
     test('groupTitle: Hari ini / Kemarin', () {
       final now = DateTime(2026, 5, 10, 12);
-      expect(DateFormatter.groupTitle(DateTime(2026, 5, 10), now),
-          'Hari ini • 10 Mei');
-      expect(DateFormatter.groupTitle(DateTime(2026, 5, 9), now),
-          'Kemarin • 9 Mei');
+      expect(
+        DateFormatter.groupTitle(DateTime(2026, 5, 10), now),
+        'Hari ini • 10 Mei',
+      );
+      expect(
+        DateFormatter.groupTitle(DateTime(2026, 5, 9), now),
+        'Kemarin • 9 Mei',
+      );
     });
 
     test('rangeText', () {
       expect(
-          DateFormatter.rangeText(DateTime(2026, 5, 10), DateTime(2026, 5, 10)),
-          '10 Mei 2026');
+        DateFormatter.rangeText(DateTime(2026, 5, 10), DateTime(2026, 5, 10)),
+        '10 Mei 2026',
+      );
       expect(
-          DateFormatter.rangeText(DateTime(2026, 5, 4), DateTime(2026, 5, 10)),
-          '4 – 10 Mei 2026');
+        DateFormatter.rangeText(DateTime(2026, 5, 4), DateTime(2026, 5, 10)),
+        '4 – 10 Mei 2026',
+      );
       expect(
-          DateFormatter.rangeText(DateTime(2026, 4, 28), DateTime(2026, 5, 4)),
-          '28 April – 4 Mei 2026');
+        DateFormatter.rangeText(DateTime(2026, 4, 28), DateTime(2026, 5, 4)),
+        '28 April – 4 Mei 2026',
+      );
     });
   });
 }

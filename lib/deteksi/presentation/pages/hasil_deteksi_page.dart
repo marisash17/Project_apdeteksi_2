@@ -2,11 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../core/theme/app_colors.dart';
-import '../shell/nav_provider.dart';
-import 'apd_item.dart';
-import 'forward_chaining.dart';
-import 'frame_snapshot.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../shell/nav_provider.dart';
+import '../../domain/entities/apd_item.dart';
+import '../../domain/entities/apd_snapshot.dart';
+import '../../domain/usecases/forward_chaining.dart';
+import '../widgets/apd_snapshot_view.dart';
 
 const _kGreenDark = Color(0xFF2E8B3D);
 const _kGreenIcon = Color(0xFF3FAE5A);

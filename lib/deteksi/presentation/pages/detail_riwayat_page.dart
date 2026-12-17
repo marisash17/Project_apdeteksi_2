@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../core/theme/app_colors.dart';
-import '../deteksi/forward_chaining.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../domain/usecases/forward_chaining.dart';
 
 const _kHijau = Color(0xFF2E8B3D);
 const _kMerah = Color(0xFFB3202A);

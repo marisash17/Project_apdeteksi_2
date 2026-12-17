@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
-import '../deteksi/apd_item.dart';
+import '../deteksi/domain/entities/apd_item.dart';
 
 class ApiService {
   static const baseUrl = 'https://steadfast-unsliced-cilantro.ngrok-free.dev';

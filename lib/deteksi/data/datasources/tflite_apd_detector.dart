@@ -5,8 +5,9 @@ import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
 import 'package:tflite_flutter/tflite_flutter.dart';
 
-import 'apd_detector.dart';
-import 'apd_item.dart';
+import '../../domain/entities/apd_detection.dart';
+import '../../domain/entities/apd_item.dart';
+import '../../domain/repositories/apd_detector.dart';
 
 /// Lokasi model hasil export YOLOv8 (lihat README langkah konversi).
 const String kModelAsset = 'assets/models/best_float32.tflite';

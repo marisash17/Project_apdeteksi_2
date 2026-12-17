@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:apdeteksi/core/theme/app_colors.dart';
-import 'package:apdeteksi/deteksi/deteksi_page.dart';
+import 'package:apdeteksi/deteksi/presentation/pages/deteksi_page.dart';
 import 'package:apdeteksi/history/presentation/history_page.dart';
 import 'package:apdeteksi/home/home_page.dart';
 import 'package:apdeteksi/laporan/presentation/report_page.dart';
